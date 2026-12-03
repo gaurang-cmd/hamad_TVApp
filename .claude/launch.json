@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "lbaih-tv",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["lbaih-tv/tools/serve.js"],
+      "env": { "PORT": "8770" },
+      "port": 8770
+    }
+  ]
+}

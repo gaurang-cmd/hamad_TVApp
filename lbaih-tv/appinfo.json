@@ -1,0 +1,14 @@
+{
+  "id": "com.hcione.lbaih.bedside",
+  "version": "2.1.0",
+  "vendor": "HCI ONE",
+  "type": "web",
+  "main": "index.html",
+  "title": "Lbaih",
+  "icon": "img/icon-80.png",
+  "largeIcon": "img/icon-130.png",
+  "bgColor": "#0b1e38",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "requiredACG": []
+}

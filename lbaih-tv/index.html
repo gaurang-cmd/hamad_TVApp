@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Lbaih bedside TV | HCI ONE</title>
+<!-- Fonts from the design. On a network without internet the TV uses its own fonts; copy the
+     font files into the app and point these at them for an exact match offline. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@200..800&family=Cairo:wght@400;500;600;700&family=Amiri:wght@400;700&display=swap">
+<link rel="stylesheet" id="main-css" href="css/lbaih.css">
+</head>
+<body>
+<!-- The television (design: .tv). 1920x1080, scaled to the TV's screen by js/app.js. -->
+<div class="tv" id="tv" data-lang="en">
+  <video id="strm" playsinline preload="none"></video>
+  <div id="tvbg"></div>
+  <div id="screens"></div>
+  <div class="answer" id="answer"></div>
+  <div class="ov" id="ov"><div class="sc"></div><div class="bx" id="ovbx"></div></div>
+  <div class="leafmark"></div>
+  <div class="dimveil"></div>
+  <div class="toast" id="toast"></div>
+  <div id="lbanners"></div>
+</div>
+<!-- LG's own IDCAP library (newer TVs). Optional: js/lg.js speaks the same protocol on older TVs. -->
+<script src="lib/idcap.js"></script>
+<script src="js/env.js"></script>
+<script src="config.js"></script>
+<script src="js/core.js"></script>
+<script src="js/compat.js"></script>
+<script src="js/gaps.js"></script>
+<script src="js/fr.js"></script>
+<script src="js/content.js"></script>
+<script src="js/design-content.js"></script>
+<script src="js/kuzzle.js"></script>
+<script src="js/lg.js"></script>
+<script src="js/prayer.js"></script>
+<script src="js/site-settings.js"></script>
+<script src="js/data.js"></script>
+<script src="js/mediacare.js"></script>
+<script src="js/nav.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

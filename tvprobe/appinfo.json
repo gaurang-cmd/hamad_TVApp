@@ -1,0 +1,15 @@
+{
+  "id": "com.hcione.lbaih.tvprobe",
+  "version": "1.0.0",
+  "vendor": "HCI ONE",
+  "type": "web",
+  "main": "index.html",
+  "title": "Lbaih TV probe",
+  "icon": "icon-80.png",
+  "largeIcon": "icon-130.png",
+  "bgColor": "#0b1e38",
+  "resolution": "1920x1080",
+  "supportGIP": true,
+  "disableBackHistoryAPI": true,
+  "requiredACG": []
+}

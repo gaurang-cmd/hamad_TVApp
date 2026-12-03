@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Lbaih TV probe</title>
+<style>
+html,body{margin:0;background:#0b1e38;color:#e8f0f8;font:20px/1.35 sans-serif;width:1920px;height:1080px;overflow:hidden}
+#vid{position:absolute;left:40px;top:40px;width:960px;height:540px;background:#000;border:2px solid #8cc63f}
+#log{position:absolute;left:1030px;top:40px;width:850px;height:1000px;overflow:hidden;white-space:pre-wrap;font-size:16px}
+#st{position:absolute;left:40px;top:600px;width:960px;font-size:22px}
+b{color:#8cc63f}
+</style></head>
+<body>
+<video id="vid" autoplay></video>
+<div id="st">Lbaih TV probe — testing live TV methods on this TV…</div>
+<div id="log"></div>
+<script>
+/* Tests every known way for a webOS app to show and change live TV, shows the results here and
+   sends them to the developer PC. ES5 only (webOS 4 browser). */
+(function () {
+  var REPORT = 'http://192.168.1.11:8771/report';
+  var logEl = document.getElementById('log'), st = document.getElementById('st'), vid = document.getElementById('vid');
+  var results = [], t0 = Date.now();
+  function log(k, v) {
+    var s = typeof v === 'string' ? v : JSON.stringify(v);
+    if (s && s.length > 1500) s = s.slice(0, 1500) + '…(' + s.length + ')';
+    results.push({ t: Date.now() - t0, k: k, v: s });
+    logEl.textContent = results.map(function (r) { return '[' + (r.t / 1000).toFixed(1) + 's] ' + r.k + ': ' + r.v; }).join('\n').slice(-9000);
+    send();
+  }
+  var sendT;
+  function send() {
+    clearTimeout(sendT);
+    sendT = setTimeout(function () {
+      try { var x = new XMLHttpRequest(); x.open('POST', REPORT, true); x.setRequestHeader('Content-Type', 'text/plain'); x.send(JSON.stringify({ ua: navigator.userAgent, results: results })); } catch (e) { /* */ }
+    }, 400);
+  }
+  function luna(uri, params, cb) {
+    if (!window.PalmServiceBridge) { cb({ error: 'no PalmServiceBridge' }); return; }
+    var b = new window.PalmServiceBridge(), done = false;
+    luna.keep = (luna.keep || []).concat([b]);
+    b.onservicecallback = function (msg) { if (done) return; done = true; var o; try { o = JSON.parse(msg); } catch (e) { o = { raw: String(msg).slice(0, 300) }; } cb(o); };
+    try { b.call(uri, JSON.stringify(params || {})); } catch (e) { done = true; cb({ error: 'call threw ' + e.message }); }
+    setTimeout(function () { if (!done) { done = true; cb({ error: 'timeout' }); } }, 8000);
+  }
+  function step(list, i) {
+    if (i >= list.length) { afterLuna(); return; }
+    var c = list[i];
+    luna(c[0], c[1], function (o) { log(c[0].replace('luna://', ''), o); step(list, i + 1); });
+  }
+  var lastList = null;
+  var calls = [
+    ['luna://com.webos.service.tv.systemproperty/getSystemInfo', { keys: ['modelName', 'firmwareVersion', 'sdkVersion', 'UHD'] }],
+    ['luna://com.webos.service.eim/addDevice', { appId: 'com.hcione.lbaih.tvprobe', pigImage: '', mvpdIcon: 'icon-80.png', label: 'Lbaih', description: 'Lbaih bedside TV' }],
+    ['luna://com.webos.service.apiadapter/tv/getCurrentChannel', {}],
+    ['luna://com.webos.service.tv.channel/getCurrentChannel', {}],
+    ['luna://com.webos.service.utp.boot/getLastChannelId', {}],
+    ['luna://com.webos.service.apiadapter/tv/getChannelList', {}],
+    ['luna://com.webos.service.tv.channel/getChannelList', { channelGroup: 'All' }],
+    ['luna://com.webos.service.iepg/getChannelList', {}],
+    ['luna://com.webos.service.tv.broadcast/getCurrentChannel', {}]
+  ];
+  // 1. live picture of the TV's current channel, inside the page
+  function tryVideo(src, type, label, next) {
+    var played = false;
+    vid.innerHTML = ''; var s = document.createElement('source'); s.src = src; s.type = type; vid.appendChild(s);
+    vid.onplaying = function () { played = true; log(label + ' PLAYING', vid.videoWidth + 'x' + vid.videoHeight); };
+    vid.onerror = function () { log(label + ' video error', vid.error ? vid.error.code : 'unknown'); };
+    s.onerror = function () { log(label + ' source error', 'source failed'); };
+    try { vid.load(); var p = vid.play(); if (p && p.catch) p.catch(function (e) { log(label + ' play() rejected', e && e.message); }); } catch (e) { log(label + ' threw', e.message); }
+    setTimeout(function () { log(label + ' result', played ? 'played' : ('not playing, readyState ' + vid.readyState + ', networkState ' + vid.networkState)); if (next) next(played); }, 7000);
+  }
+  function afterLuna() {
+    st.innerHTML = 'Testing the live picture in the page…';
+    tryVideo('tv://', 'service/webos-broadcast', 'tv:// (current channel)', function (ok) {
+      // 2. switch to another channel by channelId, if a list was readable
+      var ch = pickOther();
+      if (!ch) { finish(ok, null); return; }
+      tryVideo('tv://' + ch.channelId, 'service/webos-broadcast', 'tv://' + ch.channelId + ' (' + ch.channelNumber + ' ' + ch.channelName + ')', function (ok2) { finish(ok, ok2); });
+    });
+  }
+  function pickOther() {
+    if (!lastList) return null;
+    for (var i = 0; i < lastList.length; i++) if (lastList[i].channelId && !lastList[i].Radio && i > 0) return lastList[i];
+    return lastList[0] && lastList[0].channelId ? lastList[0] : null;
+  }
+  function finish(a, b) {
+    st.innerHTML = '<b>Done.</b> Live picture: ' + (a ? 'YES' : 'no') + (b === null ? '' : ' · Channel change: ' + (b ? 'YES' : 'no')) + '. You can press Back/Home now.';
+    log('DONE', { currentChannelPicture: a, channelChange: b });
+  }
+  // remember a channel list from whichever call returns one
+  var origLog = log;
+  log = function (k, v) {
+    if (v && typeof v === 'object') {
+      var l = v.channelList || v.channels || (v.channelListOut) || null;
+      if (l && l.length && !lastList) { lastList = l; origLog('channel list found via ' + k, l.length + ' channels; first: ' + JSON.stringify(l.slice(0, 3))); v = { returnValue: v.returnValue, count: l.length }; }
+    }
+    origLog(k, v);
+  };
+  log('start', { bridge: !!window.PalmServiceBridge, webOSSystem: !!window.webOSSystem, ua: navigator.userAgent });
+  document.addEventListener('keydown', function (e) { log('key', e.keyCode); }, true);
+  step(calls, 0);
+})();
+</script>
+</body></html>

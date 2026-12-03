@@ -1,0 +1,169 @@
+/* Lbaih TV — additions for running the design full screen on a TV. Everything else is the design. */
+
+/* In the design file the TV sits inside a review page whose CSS also reaches into the TV
+   (.hcid * and .hcid .rt). The client approved the screens with those rules applied, so they are kept. */
+.tv,.tv *{box-sizing:border-box}
+.tv .chead .rt{font-size:.64em;font-weight:700;letter-spacing:.15em;text-transform:uppercase;color:#4b6373}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000}
+.tv{position:absolute;left:0;top:0;width:1920px;height:1080px;border-radius:0;-webkit-transform-origin:0 0;transform-origin:0 0}
+.tv>#tvbg{position:absolute;left:0;top:0;width:1920px;height:1080px;z-index:0;display:none;background:var(--bgimg)}
+
+/* live TV: the page becomes transparent where the TV's own picture is (js/app.js sets the hole) */
+html.holey,html.holey body{background:transparent}
+.tv.holey{background:transparent!important}
+.tv.holey>#tvbg{display:block}
+.tvv.live{background:transparent!important}
+.tvv.live .pic{background:transparent!important}
+
+/* status banners (no connection, an open call, an active emergency) */
+#lbanners{position:absolute;right:2em;bottom:3.4em;z-index:45;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-align-items:flex-end;align-items:flex-end;pointer-events:none}
+.tv[data-lang="ar"] #lbanners{right:auto;left:2em;-webkit-align-items:flex-start;align-items:flex-start}
+.lbn{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;max-width:36em;margin-top:.45em;border-radius:2em;padding:.55em 1.2em;font-size:.82em;font-weight:700;box-shadow:0 .8em 2em -.6em rgba(0,0,0,.5)}
+.lbn svg{width:1.2em;height:1.2em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;margin:0 .6em 0 0;-webkit-flex:none;flex:none}
+.tv[data-lang="ar"] .lbn svg{margin:0 0 0 .6em}
+.lbn.off{background:#e8b563;color:#1b1200}
+.lbn.call{background:var(--blue);color:var(--on-acc)}
+.lbn.emg{background:#a8443a;color:#fff}
+
+/* staff setup screen */
+.sgrid{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-content:flex-start;align-content:flex-start;max-height:28em;overflow:hidden;margin:-.4em}
+.sgrid>.card{width:calc(25% - .8em);margin:.4em}
+.sgrid>.card.tuned{border-color:var(--blue);background:var(--blue-w)}
+.sdiag{font-size:.74em;color:var(--ink2b);font-weight:600;line-height:1.6;margin-top:.8em;word-break:break-all}
+.tv.nofg .srow>*+*{margin-left:.6em}
+
+/* the design sets a few spacings inline; these keep them on TVs without flex gap or logical properties */
+.tv.nofg .wel .welL>div[style*="gap"]>*+*{margin-left:.7em}
+.tv.nofg .fbside>div[style*="column"]>*+*{margin-top:.5em}
+.tv .trow .sw{margin-left:auto}
+.tv[data-lang="ar"] .scr .trow .sw{margin-left:0;margin-right:auto}
+.tv .card h3 .due{margin-left:auto}
+.tv[data-lang="ar"] .scr .card h3 .due{margin-left:0;margin-right:auto}
+.tv .hint .hx{margin-left:1em}
+.tv[data-lang="ar"] .scr .hint .hx{margin-left:0;margin-right:1em}
+.tv.nocontents .tiles5 .tile:not(.qrt)>span:last-child{display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-flex:1;flex:1;min-height:0}
+
+/* reading a verse by hand when no recitation audio is set */
+.faith .qv.fv,.fth .qv.fv{cursor:pointer}
+
+/* desktop test of the old-TV fallbacks (?compat=nogrid,nofg): real gaps off, so only the fallback shows */
+.tv.compat-test *{gap:0!important;grid-gap:0!important;row-gap:0!important;column-gap:0!important}
+
+/* Home with some tiles hidden (no real content behind them yet): the remaining tiles fill two full rows.
+   Sizes and spacing are set inline per tile (js/ui.js tileBox) so old TVs without grid or flex gap match. */
+.tiles.tiles5.adapt{display:-webkit-flex!important;display:flex!important;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-content:flex-start;align-content:flex-start;grid-gap:0!important;gap:0!important}
+
+/* A redraw of the screen already showing (new data, a key press) appears without the design's fade-in. */
+#tv .scr.on.still{-webkit-animation:none;animation:none}
+
+/* Focus rings must never be cut off. The ring is an outer shadow, and these lists hide their overflow
+   (to scroll or to clip), which cut the ring at their edges. Each list gets .4em more room inside and
+   the same amount less outside, so nothing on screen moves; only the ring now fits. */
+#tv .items,#tv .grid[data-g3],#tv .tl,#tv .faith .fside,#tv .fth .fside{margin:-.4em;padding:.4em}
+#tv .hlt .hdy .tl,#tv .hdaycol .tl{margin:-.4em;padding:.4em}
+#tv .gdr{margin:-.4em;padding:.4em;height:13.4em}
+#tv .faith .fqv{margin:-.4em;padding:.4em .9em .4em .4em}
+#tv[data-lang="ar"] .scr .faith .fqv{padding:.4em .4em .4em .9em}
+#tv .fth .fqv{margin:-.4em;padding:.4em .8em .4em .4em}
+#tv[data-lang="ar"] .scr .fth .fqv{padding:.4em .4em .4em .8em}
+/* category lists: the divider line is redrawn exactly where the border was, so it does not grow */
+#tv .cats{margin:-.4em 0 -.4em -.4em;padding:.4em calc(.7em + 1px) .4em .4em;border-right:0;border-left:0;
+  background:-webkit-linear-gradient(var(--ln2),var(--ln2)) no-repeat right .4em/1px calc(100% - .8em);
+  background:linear-gradient(var(--ln2),var(--ln2)) no-repeat right .4em/1px calc(100% - .8em)}
+#tv[data-lang="ar"] .scr .cats{margin:-.4em -.4em -.4em 0;padding:.4em .4em .4em calc(.7em + 1px);background-position:left .4em}
+
+/* Emoji pictures (img/emoji, Noto Color Emoji) take the place and size of the emoji character they replace. */
+#tv img.emj{display:inline-block;width:1em;height:1em;vertical-align:-.125em;-o-object-fit:contain;object-fit:contain;border-radius:0;margin:0}
+#tv .ie img.emj{vertical-align:middle}
+#tv .dsh img.emj{width:1em;height:1em}
+
+/* Live internet channels play in this video layer, behind the page; the TV screen's picture frame is a
+   window onto it (the same way the LG tuner's picture shows through). Sized and placed by js/app.js. */
+.tv>#strm{position:absolute;left:0;top:0;width:0;height:0;z-index:0;display:none;background:#000;-o-object-fit:contain;object-fit:contain}
+
+/* Staff setup > Server settings (not part of the patient design): text fields in the design's look */
+.sform{max-width:62em}
+.sfld{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;margin:0 0 .55em}
+.sfl{-webkit-flex:0 0 11em;flex:0 0 11em;font-weight:800;color:var(--ink0)}
+.sinp{-webkit-flex:0 1 26em;flex:0 1 26em;min-width:0;font:inherit;font-size:1em;font-weight:700;color:var(--ink0);background:var(--srf);
+  border:1px solid var(--ln);border-radius:.6em;padding:.55em .8em;outline:none;-webkit-appearance:none;direction:ltr;text-align:left}
+.sinp:focus{border-color:var(--blue)}
+.sfh{margin-left:1em;font-size:.8em;color:var(--ink2b);font-weight:600}
+#tv .sinp.fx{box-shadow:0 0 0 .16em var(--blue)}
+
+/* ---------- Video cards (Patient education: Prescribed for you and Library) ----------
+   The design's library card (.lv2) with a 16:9 poster: the MediaCare thumbnail, or a title poster drawn
+   from the design's tile gradients. Margins rather than flex gap, so old TVs space it the same. */
+#tv .vgrid{grid-auto-rows:auto;align-content:start}
+#tv .vgrid .vcard{min-height:-webkit-min-content;min-height:min-content;-webkit-flex:none;flex:none}
+#tv .libg .vcard{min-height:0}
+#tv .vgrid .vcard .vth{-webkit-flex:none;flex:none;height:6.8em}
+#tv .libg .vcard .vth{-webkit-flex:1 1 auto;flex:1 1 auto;min-height:6.2em}
+#tv .vth{background-size:cover;background-position:center}
+#tv .vth .tpo{position:absolute;left:0;top:0;right:0;bottom:0;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:flex-end;justify-content:flex-end;padding:.8em .95em;text-align:left}
+#tv .vth .tpt{display:block;max-width:78%;color:#fff;font-weight:800;font-size:1.02em;line-height:1.18;max-height:2.36em;overflow:hidden;text-shadow:0 .06em .5em rgba(0,0,0,.28)}
+#tv .vth .tpl{position:absolute;top:.7em;right:.8em;width:1.9em;height:auto;opacity:.92}
+#tv[data-lang="ar"] .scr .vth .tpo{text-align:right;-webkit-align-items:flex-end;align-items:flex-end}
+#tv[data-lang="ar"] .scr .vth .tpl{right:auto;left:.8em}
+#tv .vth .pl{position:relative;z-index:1}
+#tv .vcard .lbd{padding:.7em .9em .8em}
+#tv .vcard .lt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:1em;font-weight:800;line-height:1.22;margin-bottom:.4em}
+#tv .vcard .vst{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;-webkit-flex-wrap:wrap;flex-wrap:wrap;margin-bottom:.45em}
+#tv .vcard .vst .pill{margin-right:.6em}
+#tv[data-lang="ar"] .scr .vcard .vst .pill{margin-right:0;margin-left:.6em}
+#tv .vcard .vdue{font-size:.7em;font-weight:700;color:var(--ink2b);margin-right:.6em}
+#tv .vcard .bar{margin-top:0}
+
+/* ---------- The player (theatre) ---------- */
+#tv .ov.theatre .bx{max-width:52em;padding:1.3em 1.4em 1.1em}
+#tv .thv{position:relative;width:100%;height:0;padding-top:56.25%;border-radius:.9em;overflow:hidden;background-color:#0d2236}
+#tv .thv video{position:absolute;left:0;top:0;width:100%;height:100%;background:transparent;-o-object-fit:contain;object-fit:contain}
+#tv .thv.on video{background:#000}
+#tv .thv .thpo{z-index:1;padding:1.7em 1.9em}
+#tv .thv .thpo .tpt{font-size:2.1em;max-height:none;max-width:85%}
+#tv .thv .thpo .tpl{width:3.1em;top:1.3em;right:1.5em}
+#tv .thload{position:absolute;left:50%;top:50%;width:3.4em;height:3.4em;margin:-1.7em 0 0 -1.7em;z-index:2;display:none}
+#tv .thload i{display:block;width:100%;height:100%;border-radius:50%;border:.3em solid rgba(255,255,255,.25);border-top-color:#fff;-webkit-animation:thspin .9s linear infinite;animation:thspin .9s linear infinite;box-sizing:border-box}
+@-webkit-keyframes thspin{to{-webkit-transform:rotate(360deg)}}
+@keyframes thspin{to{transform:rotate(360deg)}}
+#tv .thmsg{position:absolute;left:0;right:0;bottom:0;z-index:3;display:none;-webkit-align-items:center;align-items:center;padding:1em 1.2em;background:rgba(9,20,34,.86);color:#fff;font-weight:700;font-size:.95em;line-height:1.35}
+#tv .thv.err .thmsg{display:-webkit-flex;display:flex}
+#tv .thmsg svg{-webkit-flex:none;flex:none;width:1.5em;height:1.5em;margin-right:.7em;fill:none;stroke:#f3c14b;stroke-width:1.8}
+#tv .thbar{display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center}
+#tv .thbar .pb{-webkit-flex:1;flex:1;height:.4em;border-radius:1em;background:rgba(var(--ink-rgb),.12);overflow:hidden}
+#tv .thbar .pb i{display:block;height:100%;background:var(--blue);border-radius:1em}
+#tv .thtime{margin-left:1em;min-width:6.5em;text-align:right;font-weight:800;font-size:.85em;color:var(--ink2b)}
+#tv .thhead{display:-webkit-flex;display:flex;-webkit-align-items:baseline;align-items:baseline}
+#tv .thhead h3{-webkit-flex:1;flex:1;min-width:0;margin:0;font-size:1.4em;font-weight:800;line-height:1.2;color:var(--ink0)}
+#tv .thsub{margin-left:1em;font-size:.8em;font-weight:700;color:var(--ink2b)}
+#tv .thctl{display:-webkit-flex;display:flex;-webkit-flex-wrap:wrap;flex-wrap:wrap}
+#tv .thctl .btn{margin:0 .6em .2em 0}
+/* Prescribed cards: wrapping rows of three (cards keep their full height; the list scrolls) */
+#tv .vgrid{display:-webkit-flex!important;display:flex!important;-webkit-flex-wrap:wrap;flex-wrap:wrap;-webkit-align-content:flex-start;align-content:flex-start;-webkit-align-items:flex-start;align-items:flex-start;grid-gap:0!important;gap:0!important}
+#tv .vgrid>.vcard{width:calc((100% - 1.8em) / 3);margin:0 .9em .9em 0}
+#tv .vgrid>.vcard:nth-child(3n){margin-right:0}
+#tv[data-lang="ar"] .scr .vgrid>.vcard{margin:0 0 .9em .9em}
+#tv[data-lang="ar"] .scr .vgrid>.vcard:nth-child(3n){margin-left:0}
+/* the title poster inside the player frame */
+#tv .thv .tpo{position:absolute;left:0;top:0;right:0;bottom:0;display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;-webkit-justify-content:flex-end;justify-content:flex-end;text-align:left}
+#tv .thv .tpt{display:block;color:#fff;font-weight:800;line-height:1.15;text-shadow:0 .06em .5em rgba(0,0,0,.28)}
+#tv .thv .tpl{position:absolute;height:auto;opacity:.92}
+#tv[data-lang="ar"] .scr .thv .tpo,#tv[data-lang="ar"] .thv .tpo{text-align:right}
+/* compact controls so the whole row fits */
+#tv .thctl .btn{font-size:.88em;padding-left:1.15em;padding-right:1.15em}
+/* the player's problem note sits in the middle of the frame, so the title poster below stays readable */
+#tv .thmsg{left:50%;right:auto;bottom:auto;top:50%;width:72%;margin-left:-36%;-webkit-transform:translateY(-50%);transform:translateY(-50%);border-radius:.8em;padding:1.1em 1.3em;-webkit-box-sizing:border-box;box-sizing:border-box}
+/* an open window (player, forms) covers the status notes; they show again when it closes */
+#lbanners{z-index:23}
+/* Television: the Movies button sits in the guide's empty corner, above the channel names */
+#tv .gd{position:relative}
+#tv .gd .gmov{position:absolute;left:.75em;top:.42em;z-index:2;width:10.4em;height:1.5em;display:-webkit-flex;display:flex;-webkit-align-items:center;align-items:center;padding:0 .8em;border-radius:2em;border:1px solid var(--ln);background:var(--srf);color:var(--ink0);font:inherit;font-size:.74em;font-weight:800;line-height:1;-webkit-box-sizing:border-box;box-sizing:border-box}
+#tv .gd .gmov svg{width:1.1em;height:1.1em;margin-right:.5em;fill:currentColor;stroke:none}
+#tv .gd .gmov .cc2{margin-left:auto;font-weight:700;opacity:.7}
+#tv[data-lang="ar"] .gd .gmov,.tv[data-lang="ar"] .gd .gmov{left:auto;right:.75em}
+.tv[data-lang="ar"] .gd .gmov svg{margin-right:0;margin-left:.5em}
+.tv[data-lang="ar"] .gd .gmov .cc2{margin-left:0;margin-right:auto}
+#tv .gd .gmov + .gh{min-height:1.62em}
+/* Education > Library: the same fixed-size poster cards as Prescribed, in a list that scrolls with the remote
+   (older TVs cannot squeeze the cards to fit, so the list scrolls instead). Room is left for the focus ring. */
+#tv .libw .libg.vgrid{overflow:hidden;min-height:0;max-height:100%;-webkit-align-self:stretch;align-self:stretch;padding:.45em;margin:-.45em}
