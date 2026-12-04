@@ -1,23 +1,23 @@
 /* Build the webOS app package (.ipk) for LG TVs, with no extra tools to install.
    An .ipk is an "ar" archive holding: debian-binary, control.tar.gz and data.tar.gz.
    The app goes in usr/palm/applications/<id>/ inside data.tar.gz, the same layout LG's
-   "ares-package" produces. Run: node tools/build-ipk.js  ->  ../dist/<id>_<version>_all.ipk */
+   "ares-package" produces. It packages dist/ exactly as npm run build made it.
+   Run: npm run package (builds dist/ first)  ->  release/<id>_<version>_all.ipk */
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
-const APP = path.join(__dirname, '..');
+const ROOT = path.join(__dirname, '..');
+const APP = path.join(ROOT, 'dist');      // the built app (tools/build-dist.js)
+const OUT = path.join(ROOT, 'release');   // where the .ipk goes
+if (!fs.existsSync(path.join(APP, 'appinfo.json'))) throw new Error('dist/ is not built yet: run npm run build');
 const info = JSON.parse(fs.readFileSync(path.join(APP, 'appinfo.json'), 'utf8'));
-const OUT = path.join(APP, '..', 'dist');
-// only what runs on the TV (no build tools, design source or docs)
-const INCLUDE = ['appinfo.json', 'index.html', 'config.js', 'css', 'img', 'js', 'lib'];
-const SKIP = /(^|\/)(nogrid\.css|app-extra\.css|idcap-release_notes\.txt)$/;   // built into lbaih.css / not needed
 
 function walk(rel, out) {
   const abs = path.join(APP, rel), st = fs.statSync(abs);
-  if (st.isDirectory()) fs.readdirSync(abs).sort().forEach(n => walk(rel + '/' + n, out));
-  else if (!SKIP.test(rel)) out.push(rel);
+  if (st.isDirectory()) fs.readdirSync(abs).sort().forEach(n => walk(rel ? rel + '/' + n : n, out));
+  else out.push(rel);
   return out;
 }
-let files = []; INCLUDE.forEach(r => walk(r, files));
+let files = walk('', []);
 for (const need of [info.main, info.icon, info.largeIcon]) if (files.indexOf(need) < 0) throw new Error('missing ' + need);
 
 /* ---- tar (ustar) ---- */
@@ -70,4 +70,4 @@ const ipk = Buffer.concat([Buffer.from('!<arch>\n'), arEntry('debian-binary', Bu
 fs.mkdirSync(OUT, { recursive: true });
 const name = info.id + '_' + info.version + '_all.ipk';
 fs.writeFileSync(path.join(OUT, name), ipk);
-console.log('built dist/' + name + ' — ' + files.length + ' files, ' + Math.round(ipk.length / 1024) + ' KB');
+console.log('built release' + path.sep + name + ' — ' + files.length + ' files, ' + Math.round(ipk.length / 1024) + ' KB');

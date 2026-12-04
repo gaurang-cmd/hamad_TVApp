@@ -6,7 +6,7 @@
 <title>Lbaih TV · Hospital settings</title>
 <link rel="icon" href="img/icon-80.png">
 <!-- Hospital settings for every Lbaih TV. Saved in Kuzzle (whiteboard / lbaihSettings / constantLbaih);
-     the TVs pick up a change within a minute. Open it from any computer on the hospital network. -->
+     the TVs pick up a change at once. Open it from any computer on the hospital network. -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Cairo:wght@400;600&display=swap">
 <style>
   :root{--teal:#0f3d44;--teal2:#08262c;--paper:#f3f7f6;--card:#fff;--ink:#12302f;--ink2:#4d6463;--ink3:#7b8f8d;--line:#d6e1df;
@@ -54,6 +54,8 @@
   input[dir=rtl]{font-family:Cairo,Manrope,sans-serif}
   .unit{color:var(--ink2);font-size:14px;white-space:nowrap}
   .line input[type=number]{width:110px}
+.line input.mcport{width:110px;flex:none}
+.line .unit + input.mcport{margin-right:auto}
   .err{color:var(--red);font-size:14px;font-weight:700}
   .row.bad input,.row.bad select{border-color:var(--red)}
   .probe{font-size:14px;font-weight:700}
@@ -98,7 +100,7 @@
 <body>
 <header class="top"><div class="in">
   <img src="img/leaf.png" alt="">
-  <div><h1>Hospital settings</h1><p>For every Lbaih TV in the hospital. Saved changes reach the TVs within a minute.</p></div>
+  <div><h1>Hospital settings</h1><p>For every Lbaih TV in the hospital. Saved changes reach the TVs at once.</p></div>
   <div class="conn" id="conn"><span class="dot"></span><span id="connText">Connecting…</span></div>
 </div></header>
 

@@ -4,9 +4,9 @@ This is the client's approved v22 design (`tools/design-v22.html`), running as a
 
 ## Hospital settings page (for staff, no code)
 
-Staff change the hospital's settings on one web page, **`admin.html`**, from any computer on the hospital network. Nobody needs to open a file or the code.
+Staff change the hospital's settings on one web page, from any computer on the hospital network. Nobody needs to open a file or the code. The page is its own app, in **`../adminapp`** (see its README); it is never installed on the TVs.
 
-- **Open it:** `http://<the PC or server running tools/serve.js>:8780/admin.html`. It can also be copied onto any hospital web server, next to `js/`, `config.js` and `img/`.
+- **Open it:** in `adminapp`, `npm start`, then `http://localhost:8782/`. For a hospital web server, `npm run build` there and copy `adminapp\dist` onto it. The page has its own `.env` (`adminapp/.env`) and shares `config.js` and `js/site-settings.js` with this app, so keep the two folders side by side. Saved changes reach every TV at once (the TVs subscribe to the settings record in Kuzzle).
 - **Sign in:** the staff PIN (the same one that opens TV setup).
 - **Settings, in plain words:**
   - **Media library:** MediaCare server address (the server address alone is enough, for example `192.168.1.20`; **Check** tests it), and how often to look for new media.
@@ -122,16 +122,23 @@ The client's CSS and screen code are used directly:
 
 ## Installing on an LG TV as an app
 
-**Build the package** with LG's packager, from the folder above `lbaih-tv`. First turn `.env` into `js/env.js`; after a CSS change, also rebuild the CSS (`node tools/build-css.js`).
+**Build the app** in the `lbaih-tv` folder (Node.js only, nothing to install):
 
 ```
-node lbaih-tv/tools/build-env.js
-ares-package lbaih-tv -o dist -e tools -e README.md -e nogrid.css -e app-extra.css -e idcap-release_notes.txt -e .claude -e .env -e .env.example
+npm run build
 ```
 
-It writes `dist/com.hcione.lbaih.bedside_<version>_all.ipk`. `ares-package --check lbaih-tv` validates the app first.
+It turns `.env` into `js/env.js`, rebuilds the CSS from the design, and writes the finished app to **`dist\`**: `index.html`, `appinfo.json`, `config.js`, `css\lbaih.css`, `img\`, `js\`, `lib\`. Only what runs on the TV; no tools, docs or `.env`. `dist\` is wiped and rebuilt each time. Copy it as it is to a Pro:Centric server, a USB stick or a web server.
 
-If LG's tools aren't installed, `node tools/build-ipk.js` builds the same layout without them.
+**Build the webOS package (.ipk):**
+
+```
+npm run package
+```
+
+It builds `dist\` and packages it as `release\com.hcione.lbaih.bedside_<version>_all.ipk`. With LG's own packager instead: `ares-package dist -o release` (`ares-package --check dist` validates it first).
+
+Other commands: `npm run build:env`, `npm run build:css`, and `npm start` for the preview server.
 
 **On an ordinary LG webOS TV** (for testing, such as the 32LM563BPTC at 192.168.1.13), use LG Developer Mode:
 
@@ -142,7 +149,7 @@ If LG's tools aren't installed, `node tools/build-ipk.js` builds the same layout
 5. On the PC, install LG's webOS CLI: `npm install -g @webos-tools/cli`.
 6. Register the TV: `ares-setup-device -a tv -i "host=192.168.1.13" -i "port=9922" -i "username=prisoner"`.
 7. Get the TV's key: `ares-novacom --device tv --getkey`. Type the passphrase shown in the TV's Developer Mode app.
-8. Install the app: `ares-install --device tv ..\dist\com.hcione.lbaih.bedside_2.1.0_all.ipk`.
+8. Install the app: `ares-install --device tv release\com.hcione.lbaih.bedside_2.1.0_all.ipk` (from the `lbaih-tv` folder).
 9. Start it: `ares-launch --device tv com.hcione.lbaih.bedside`.
 
 Developer Mode expires after about 50 hours unless you extend it in the Developer Mode app.
@@ -217,6 +224,21 @@ All media comes from the hospital's **MediaCare** server. Its address is set on 
 ```
 
 The video and audio files play straight from MediaCare; playing media never needs CORS.
+
+**MediaCare lists saved at build time (no server needed).** `npm run build` reads MediaCare's folder lists from the build PC (Node.js is not limited by CORS) and saves them into the app as `js/mediacare-snapshot.js`, so `dist` carries them. On the TV the app tries the live list first, then the relay if one is set, and otherwise uses the saved lists. The videos and pictures always play live from MediaCare. So:
+
+- Build on a PC that can reach MediaCare (`MEDIACARE_URL` in `.env`). The build prints `saved MediaCare lists: N folders, N files`. If MediaCare cannot be reached it prints a WARNING and keeps the lists saved last time.
+- Videos **added to or renamed on** MediaCare reach the TVs with the next build. A video that was **removed** stays listed until then, and will not play.
+- `npm run build:media` refreshes only the lists. `MEDIACARE_SNAPSHOT=off` in `.env` turns this step off.
+- The TV's Server settings screen shows "list saved at build <date>" when the saved lists are in use.
+
+**MediaCare relay (optional: for live lists without rebuilding).** `tools/media-relay.js` is a small server that reads MediaCare's folder lists and passes them on to the TVs with the CORS header added. Only the lists go through it; videos and pictures still play from MediaCare. It needs only Node.js.
+
+1. On an always-on PC or server on the hospital network, which the TVs and MediaCare can both reach, copy the `lbaih-tv` folder (or just `tools/` and `.env`) and run `npm run relay`. It listens on port 8781 (`RELAY_PORT` in `.env`) and prints the address to use.
+2. In `.env`, set `MEDIACARE_RELAY=http://<that machine's address>:8781`.
+3. `npm run build` again and hand over the new `dist`.
+
+The app reads MediaCare directly first and uses the relay only when MediaCare refuses, so it keeps working if the server is ever opened up. The relay is read-only, serves only MediaCare's media folders (`MediaCareContent`, `Thumbs`, `images`), and only for servers on the hospital network. Opening `http://<relay>:8781/` shows whether it is running. To keep it running after a restart, install it as a Windows service (for example with NSSM) or run it with a process manager such as pm2.
 
 ## Sounds and Quran recitation
 

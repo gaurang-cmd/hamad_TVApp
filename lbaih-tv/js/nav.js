@@ -49,11 +49,21 @@
   Nav.move = function (dir) {
     var it = Nav.items(); if (!it.length) return false;
     if (!Nav.cur || it.indexOf(Nav.cur) < 0) { Nav.restore(null); return true; }
+    // an explicit link wins (data-nav-up / -down / -left / -right = the data-fx of the next element), for places
+    // the on-screen search cannot work out, such as buttons that sit on top of a larger button (Live TV's HD/CC)
+    var link = Nav.cur.getAttribute('data-nav-' + dir);
+    if (link) { if (link === 'none') return false; var to = Nav.find(link); if (to) { Nav.set(to); return true; } }
+    // a row of controls (data-nav-row="name"): Left/Right stay within the row, and stop at its ends
+    var row = (dir === 'left' || dir === 'right') ? Nav.cur.getAttribute('data-nav-row') : null;
     // directions are physical: the layout is already mirrored in Arabic, so Right always moves right on screen
     var a = Nav.cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2, best = null, bs = 1e9;
     for (var i = 0; i < it.length; i++) {
       var el = it[i]; if (el === Nav.cur) continue;
+      if (row && el.getAttribute('data-nav-row') !== row) continue;
       var b = el.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2, dx = bx - ax, dy = by - ay, main, cross;
+      // a button on top of a larger button (or the larger one) is never "next to" it: only explicit links reach it
+      if ((b.left <= a.left && b.right >= a.right && b.top <= a.top && b.bottom >= a.bottom) ||
+          (a.left <= b.left && a.right >= b.right && a.top <= b.top && a.bottom >= b.bottom)) continue;
       // overlap-aware: prefer elements that share a row/column with the current one
       if (dir === 'left') { if (b.right > a.left + 4 && dx > -6) continue; main = Math.max(0, a.left - b.right); cross = Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom)) > 0 ? Math.abs(dy) : 0; }
       else if (dir === 'right') { if (b.left < a.right - 4 && dx < 6) continue; main = Math.max(0, b.left - a.right); cross = Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom)) > 0 ? Math.abs(dy) : 0; }

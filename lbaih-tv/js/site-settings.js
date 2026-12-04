@@ -11,7 +11,7 @@
   // g: section on the settings page; k: field in the Kuzzle document; path: where it goes in the app's config
   var FIELDS = [
     { g: 'media', k: 'mediacareUrl', type: 'mediacare', path: 'mediacare.url',
-      label: 'MediaCare server address', help: 'Where the hospital keeps its videos, movies and audio. The server address alone is enough, for example 192.168.1.20.' },
+      label: 'MediaCare server address', help: 'Where the hospital keeps its videos, movies and audio: the server address, for example 192.168.1.20, and its port (MediaCare normally uses 8080).' },
     { g: 'media', k: 'mediacareRefreshMinutes', type: 'int', min: 1, max: 240, unit: 'minutes', path: 'mediacare.refreshMinutes',
       label: 'Look for new media every', help: 'New files added to MediaCare appear on the TVs after this time.' },
 

@@ -19,7 +19,16 @@
 
   function conf() { return CFG.mediacare || {}; }
   function origin(u) { var m = /^(https?:\/\/[^\/]+)/i.exec(u || ''); return m ? m[1] : ''; }
+  // the saved copy of MediaCare's folder lists, made at build time (tools/build-media-snapshot.js -> js/mediacare-snapshot.js)
+  function fromSnapshot(path, cb) {
+    var S = W.LBAIH_MC_SNAPSHOT, L = S && S.lists && S.lists[path], esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); };
+    W.setTimeout(function () {
+      if (!L) { cb(404, ''); return; }
+      cb(null, L.map(function (e) { return '<a href="' + esc(e[0]) + '"><tt>' + esc(e[1]) + '</tt></a>'; }).join('\n'));   // Tomcat's listing form (entries below)
+    }, 0);
+  }
   function get(url, cb) {
+    if (url.indexOf('snapshot:') === 0) { fromSnapshot(url.slice(9), cb); return; }
     var x = new W.XMLHttpRequest(), done = false;
     function end(err, body) { if (done) return; done = true; cb(err, body); }
     x.onreadystatechange = function () { if (x.readyState === 4) end(x.status >= 200 && x.status < 300 ? null : (x.status || 'blocked'), x.responseText || ''); };
@@ -59,19 +68,28 @@
   MC.load = function (done) {
     var base = conf().url; if (!base) { MC.state = 'off'; if (done) done(); return; }
     if (!/\/$/.test(base)) base += '/';
-    // proxy: the app's own server forwards the folder lists (tools/serve.js /mcproxy/<server>/...)
-    var direct = origin(base), proxy = '/mcproxy/' + direct.replace(/^https?:\/\//i, '');
+    // proxy: when MediaCare refuses the page its folder lists (no CORS), they are read through
+    //   - the MediaCare relay (config mediacare.relay, .env MEDIACARE_RELAY; tools/media-relay.js), on the TVs too, or
+    //   - the app's own preview server (tools/serve.js), when the page comes from it
+    var direct = origin(base), relay = String(conf().relay || '').replace(/\/+$/, '');
+    var proxy = relay + '/mcproxy/' + direct.replace(/^http:\/\//i, '').replace(/^https:\/\//i, 'https:');
+    var canProxy = !!relay || /^https?:/i.test(W.location.href);
+    // last resort: the folder lists saved at build time, when they belong to this MediaCare server.
+    // The videos themselves still play live from MediaCare; only the list of what is there comes from the build.
+    var snap = W.LBAIH_MC_SNAPSHOT, hasSnap = !!(snap && snap.lists && String(snap.origin).toLowerCase() === direct.toLowerCase());
+    var path = base.replace(/^https?:\/\/[^\/]+/i, '');
     MC.state = 'loading';
-    function listUrl(href, via) { return (via === 'proxy' ? proxy : direct) + href; }
+    function listUrl(href, via) { return (via === 'proxy' ? proxy : via === 'snapshot' ? 'snapshot:' : direct) + href; }
     function root(via) {
-      get(via === 'proxy' ? proxy + base.replace(/^https?:\/\/[^\/]+/i, '') : base, function (err, html) {
+      get(via === 'proxy' ? proxy + path : via === 'snapshot' ? 'snapshot:' + path : base, function (err, html) {
         if (err) {
-          if (via !== 'proxy' && /^https?:/i.test(W.location.href)) { root('proxy'); return; }
+          if (via === 'direct' && canProxy) { root('proxy'); return; }
+          if (via !== 'snapshot' && hasSnap) { U.log('MediaCare: live folder list not readable (' + err + '); using the list saved at build time (' + snap.at + ')'); root('snapshot'); return; }
           var was = MC.state;
           MC.state = 'error'; MC.error = 'Cannot read the MediaCare library (' + err + ')'; U.log(MC.error);
           if (done) done(); if (was !== 'error' && MC.onChange) MC.onChange(); return;
         }
-        MC.via = via;
+        MC.via = via; MC.snapshotAt = via === 'snapshot' ? snap.at : null;
         var top = entries(html), want = {}, i;
         for (i = 0; i < top.length; i++) if (top[i].dir) want[top[i].name.replace(/\/$/, '').toLowerCase()] = top[i].href;
         var lib = [], cats = [], snd = [], scn = [], aud = [], mov = [], pending = 0, thumbs = [], posters = [], catInfo = {}, index = {};

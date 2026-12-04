@@ -2,7 +2,7 @@
    Run: node tools/serve.js     Address and port come from .env (PREVIEW_HOST, PREVIEW_PORT):
    PREVIEW_HOST=0.0.0.0 shares it on the local network, 127.0.0.1 keeps it to this PC.  */
 'use strict';
-const http = require('http'), fs = require('fs'), path = require('path');
+const http = require('http'), https = require('https'), net = require('net'), tls = require('tls'), fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
 // settings from .env (PREVIEW_HOST, PREVIEW_PORT, MEDIACARE_URL); the command line (HOST, PORT) wins.
 // js/env.js is rebuilt from .env each time the server starts, so the preview always shows the current settings.
@@ -24,7 +24,48 @@ function forward(target, req, res) {
   up.on('timeout', () => up.destroy(new Error('timeout')));
   up.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end('MediaCare not reachable'); });
 }
-http.createServer((req, res) => {
+
+/* Kuzzle relay: /kzrelay/<http|https>/<host:port>/<Kuzzle path>, for web requests and the live WebSocket.
+   Pages from this server reach Kuzzle through it (config.js kuzzleUrl), so a browser that is not allowed to
+   reach the hospital network directly (such as Claude's browser pane) still gets live data.
+   Only Kuzzle servers on the local network, or the one named in .env. Not used on the TVs. */
+const KZ_RELAY = /^\/kzrelay\/(https?)\/([^\/?#]+)(\/[^#]*)?$/;
+function kzTarget(url) {
+  const m = KZ_RELAY.exec(url); if (!m) return null;
+  const hp = /^([^:]+):(\d{1,5})$/.exec(m[2]); if (!hp) return { bad: true };
+  if (!PRIVATE.test(m[2]) && hp[1] !== ENV.KUZZLE_HOST) return { bad: true };
+  return { ssl: m[1] === 'https', host: hp[1], port: +hp[2], path: m[3] || '/' };
+}
+function relayHttp(t, req, res) {
+  const headers = Object.assign({}, req.headers, { host: t.host + ':' + t.port });
+  delete headers.origin; delete headers.referer; delete headers.cookie;
+  const up = (t.ssl ? https : http).request({ host: t.host, port: t.port, path: t.path, method: req.method, headers: headers, timeout: 15000 }, r => {
+    res.writeHead(r.statusCode, Object.assign({}, r.headers, { 'cache-control': 'no-store' })); r.pipe(res);
+  });
+  up.on('timeout', () => up.destroy(new Error('timeout')));
+  up.on('error', () => { if (!res.headersSent) res.writeHead(502, { 'Content-Type': 'application/json' }); res.end('{"error":{"message":"Kuzzle not reachable from the preview server"}}'); });
+  req.pipe(up);
+}
+function relayWs(t, req, sock, head) {
+  const up = t.ssl ? tls.connect({ host: t.host, port: t.port, servername: t.host }) : net.connect({ host: t.host, port: t.port });
+  const done = () => { sock.destroy(); up.destroy(); };
+  up.on(t.ssl ? 'secureConnect' : 'connect', () => {
+    let h = 'GET ' + t.path + ' HTTP/1.1\r\n';
+    for (let i = 0; i < req.rawHeaders.length; i += 2) {
+      const k = req.rawHeaders[i], lk = k.toLowerCase();
+      if (lk === 'host' || lk === 'origin' || lk === 'cookie') continue;
+      h += k + ': ' + req.rawHeaders[i + 1] + '\r\n';
+    }
+    up.write(h + 'Host: ' + t.host + ':' + t.port + '\r\n\r\n');
+    if (head && head.length) up.write(head);
+    up.pipe(sock); sock.pipe(up);
+  });
+  up.on('error', done); sock.on('error', done); up.on('close', () => sock.destroy()); sock.on('close', () => up.destroy());
+}
+
+const server = http.createServer((req, res) => {
+  const kt = kzTarget(req.url);
+  if (kt) { if (kt.bad) { res.writeHead(400); res.end('not allowed'); return; } relayHttp(kt, req, res); return; }
   const mp = /^\/mcproxy\/([^\/]+)(\/(MediaCareContent|Thumbs|images)\/.*)$/.exec(req.url);
   if (req.method === 'GET' && mp) {
     if (!PRIVATE.test(mp[1]) || /\.\.|%2e%2e|%2f|%5c|\\/i.test(mp[2])) { res.writeHead(400); res.end('not allowed'); return; }
@@ -38,13 +79,25 @@ http.createServer((req, res) => {
     up.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end('MediaCare not reachable'); });
     return;
   }
-  let p = decodeURIComponent(req.url.split('?')[0]); if (p === '/') p = '/index.html';
+  let p;
+  try { p = decodeURIComponent(req.url.split('?')[0]); } catch (e) { res.writeHead(400); res.end('bad address'); return; }   // a malformed address must not stop the server
+  if (p === '/') p = '/index.html';
   const f = path.normalize(path.join(ROOT, p));
-  if (!f.startsWith(path.normalize(ROOT)) || p.split(/[\\/]/).indexOf('.claude') >= 0 || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end('not found'); return; }
+  // never serve hidden files or folders (.env with the staff PIN, .claude, .git)
+  if (!f.startsWith(path.normalize(ROOT) + path.sep) || p.split(/[\\/]/).some(s => s.charAt(0) === '.') || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end('not found'); return; }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+  // pages from this server reach Kuzzle through the relay above
+  if (p === '/js/env.js') { res.end(fs.readFileSync(f, 'utf8') + "\nwindow.LBAIH_KUZZLE_RELAY = '/kzrelay/';   /* added by tools/serve.js, preview only */\n"); return; }
   fs.createReadStream(f).pipe(res);
-}).listen(PORT, HOST, () => {
-  console.log('Lbaih preview on http://localhost:' + PORT + '/');
+});
+server.on('upgrade', (req, sock, head) => {
+  const kt = kzTarget(req.url);
+  if (!kt || kt.bad) { sock.end('HTTP/1.1 400 Bad Request\r\n\r\n'); return; }
+  relayWs(kt, req, sock, head);
+});
+server.on('clientError', (err, sock) => { try { sock.end('HTTP/1.1 400 Bad Request\r\n\r\n'); } catch (e) { /* */ } });
+server.listen(PORT, HOST, () => {
+  console.log('Lbaih preview on http://localhost:' + PORT + '/  (Kuzzle relayed at /kzrelay/)');
   if (HOST !== '127.0.0.1') {   // shared on the local network: print this PC's addresses
     const nets = require('os').networkInterfaces();
     Object.keys(nets).forEach(n => nets[n].forEach(a => { if (a.family === 'IPv4' && !a.internal) console.log('  on the network (' + n + '): http://' + a.address + ':' + PORT + '/'); }));

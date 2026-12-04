@@ -39,7 +39,9 @@
   }
   function initials(e) { return ((str(e.employeeFirstName).charAt(0) + str(e.employeeLastName).charAt(0)).toUpperCase()) || '·'; }
 
-  /* ---------- hospital settings for every TV (whiteboard/lbaihSettings), checked every minute ----------
+  /* ---------- hospital settings for every TV (whiteboard/lbaihSettings) ----------
+     Live: a save on the hospital settings page (adminapp) reaches every TV at once through a Kuzzle subscription;
+     the TV also checks every few seconds (KUZZLE_SETTINGS_CHECK_SECONDS, 10), and at once when it reconnects.
      Not saved yet: the TVs keep the starting values. Not reachable: the last copy stays in use. */
   Data.onSite = null;
   Data.loadSite = function () {
@@ -50,6 +52,14 @@
       if (Data.onSite) Data.onSite(doc);
     });
   };
+
+  function subscribeSite() {
+    var st = KC.settings; if (Data.mock || !st || !st.collection || !st.id) return;
+    if (Data.siteSub) Data.kz.unsubscribe(Data.siteSub);
+    // the whole settings collection (it only holds this one record): the broadest filter, which every Kuzzle
+    // version handles the same way; any change there makes the TV read the settings again at once
+    Data.siteSub = Data.kz.subscribe(KC.index, st.collection, {}, function () { Data.loadSite(); });
+  }
 
   /* ---------- the room model the screens use ---------- */
   Data.build = function (d) {
@@ -80,6 +90,19 @@
     var r = U.isArr(d.rounding) ? d.rounding : [];
     for (var j = 0; j < r.length; j++) { var ms = +r[j].executionTime; if (ms > 0) m.rounds.push({ ms: ms, type: str(r[j].eventType).toUpperCase(), sub: str(r[j].eventSubType) }); }
     m.rounds.sort(function (a, b) { return a.ms - b.ms; });
+    // the patient's day plan for My day: devices.schedule = [{ timeStamp, scheduledActivity }]
+    // (also read: time / dateTime for the time, activity / title for the text, and an Arabic text in scheduledActivityAr / titleAr)
+    m.schedule = [];
+    var sc = U.isArr(d.schedule) ? d.schedule : [];
+    for (var q = 0; q < sc.length; q++) {
+      var it = sc[q]; if (!it || typeof it !== 'object') continue;
+      var t = it.timeStamp !== undefined ? +it.timeStamp : (it.time !== undefined ? +it.time : Date.parse(str(it.dateTime)));
+      if (t > 0 && t < 1e12) t *= 1000;   // seconds instead of milliseconds
+      var en = str(it.scheduledActivity || it.activity || it.title);
+      if (!(t > 0) || !en) continue;
+      m.schedule.push({ ms: t, en: en, ar: str(it.scheduledActivityAr || it.titleAr) || en, fr: str(it.scheduledActivityFr || it.titleFr) || en });
+    }
+    m.schedule.sort(function (a, b) { return a.ms - b.ms; });
     var ed = parseInt(str(d.education), 10); m.education = isNaN(ed) ? null : Math.max(0, Math.min(100, ed));
 
     // alerts: only senders on the patient allow-list ever reach the screen
@@ -248,7 +271,9 @@
     Data.sub = Data.kz.subscribe(KC.index, KC.collections.devices, { equals: { locationId: loc } }, function () { Data.fetch(); });
     Data.discharge = null; Data.dischargeKey = null;
     subscribeHistory(); subscribeBoard(); subscribeDischarge();
-    Data.loadSite(); clearInterval(Data.siteTimer); Data.siteTimer = setInterval(Data.loadSite, 60000);
+    // live through the subscription; also checked every few seconds (KC.siteCheckSeconds), so no TV is ever more
+    // than that behind, even if a notification is missed. One small read per TV.
+    Data.loadSite(); subscribeSite(); clearInterval(Data.siteTimer); Data.siteTimer = setInterval(function () { Data.loadSite(); }, (KC.siteCheckSeconds || 10) * 1000);
     Data.loadRefs(function () { Data.fetch(); Data.loadAdmission(); Data.loadWardMessages(); Data.loadDischarge(); });
     clearInterval(Data.pollTimer); Data.pollTimer = setInterval(function () { Data.fetch(); }, KC.pollSeconds * 1000);
     clearInterval(Data.refTimer); Data.refTimer = setInterval(function () { Data.loadRefs(function () { Data.apply(Data.raw, 'refs'); }); Data.loadDischarge(); }, 10 * 60000);
@@ -258,7 +283,7 @@
     if (Data.mock) { Data.raw = Data.mockDoc(); setConn('online'); return; }
     Data.kz = new W.Kuzzle(KC);
     Data.kz.on('state', function (s) {
-      if (s === 'online') { Data.kz.serverNow(function (err, r) { if (!err && r) U.setServerTime(+r.now); }); Data.fetch(); }
+      if (s === 'online') { Data.kz.serverNow(function (err, r) { if (!err && r) U.setServerTime(+r.now); }); Data.fetch(); if (Data.loc) Data.loadSite(); }   // back online: catch up on settings saved meanwhile
       setConn(s === 'online' ? 'online' : 'offline');
     });
     Data.kz.connect();

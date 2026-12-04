@@ -21,7 +21,10 @@
 
   K.on = function (ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn); };
   K.emit = function (ev, a) { var l = this.listeners[ev] || []; for (var i = 0; i < l.length; i++) { try { l[i](a); } catch (e) { U.log('listener error', ev, e && e.message); } } };
-  K.base = function (scheme) { return scheme + (this.opt.ssl ? 's' : '') + '://' + this.opt.host + ':' + this.opt.port; };
+  K.base = function (scheme) {
+    var C = W.LBAIH_CONFIG;   // through the preview server's relay when there is one (config.js kuzzleUrl)
+    return C && C.kuzzleUrl ? C.kuzzleUrl(scheme, this.opt.host, this.opt.port, this.opt.ssl) : scheme + (this.opt.ssl ? 's' : '') + '://' + this.opt.host + ':' + this.opt.port;
+  };
 
   K.connect = function () {
     var self = this;

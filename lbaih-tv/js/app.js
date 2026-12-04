@@ -73,6 +73,7 @@
     if (scr === 'livetv') S.tsec = 'live';
     S.tvfull = false; S.scene = null; S.scr = scr;
     render();
+    processPlayNow(Data.model);   // media sent while the welcome or idle screen was up opens now
   }
 
   /* ---------- one popup layer; the most important one wins ---------- */
@@ -182,16 +183,18 @@
   /* ---------- "play now": media the care team sends to this TV (devices.playNowMedia) ----------
      Each item is offered once per admission, in a popup that never covers an alert, an emergency or the
      answered-call screen; if one of those is open, it waits for the next update. Watching it plays it like
-     any prescribed video. */
+     any prescribed video.
+     It never opens on the beginning screens (welcome, idle, connecting): it waits there, and opens once the
+     patient reaches the home screen (go() checks again on every screen change). */
+  var PLAYNOW_WAIT = ['welcome', 'standby', 'boot', 'setup'];
   function processPlayNow(m) {
-    if (!m || !m.patient.present || !m.playNow || !m.playNow.length || S.scr === 'setup') return;
+    if (!m || !m.patient.present || !m.playNow || !m.playNow.length || PLAYNOW_WAIT.indexOf(S.scr) >= 0) return;
     if (layer.kind && layer.prio >= PRIO.modal) return;
     var seenList = U.store.get('playSeen', []), seenMap = {}, i;
     for (i = 0; i < seenList.length; i++) seenMap[seenList[i]] = 1;
     for (i = 0; i < m.playNow.length; i++) {
       var it = UI.mediaItem(m.playNow[i]); if (!it || seenMap[it.id]) continue;
       seenList.push(it.id); U.store.set('playSeen', seenList.slice(-50));
-      if (S.scr === 'standby' || S.scr === 'boot') S.scr = 'home';
       render(); openOv(OV.playnow(it)); return;   // one at a time; the next one comes with the next update
     }
   }
@@ -208,14 +211,20 @@
   //   'tuner'  - the LG Pro:Centric tuner (IDCAP), drawn by the TV's own video plane
   var tvMode = null;
   function liveMode(c) { return c && c.stream && S.strmFail !== c.n ? 'stream' : (LG.hasTuner() && !(c && c.stream) ? 'tuner' : null); }
-  function liveTv() {
+  // Each redraw slides the screen in (css .scr.on: 5px over .3s), so the picture is placed again once that ends:
+  // on the animation's end event, and after a short wait for TVs that do not send it.
+  var tvSettleT = null;
+  function tvSettle() { clearTimeout(tvSettleT); tvSettleT = null; lastTvRect = ''; liveTv(true); }
+  function liveTv(settled) {
     var onTv = S.scr === 'livetv' && S.tsec !== 'movies' && !layer.kind, c = UI.chByN(S.ch), mode = liveMode(c);
+    if (!settled && onTv && mode) { clearTimeout(tvSettleT); tvSettleT = setTimeout(tvSettle, 380); }
     S.live = !!mode;
     if (!onTv || !mode) {
-      // leaving TV (or nothing to show): stop the picture so its sound does not play under other screens
+      // leaving TV (or nothing to show): stop the picture so its sound does not play under other screens.
+      // An internet channel is only paused for a while, so coming back (or closing a popup) is instant.
       if (/\bholey\b/.test(tv.className)) holey(false);
       if (tvMode === 'tuner') LG.stopChannel();
-      if (tvMode === 'stream') stopStream();
+      if (tvMode === 'stream') parkStream();
       tvMode = null; lastTvRect = '';
       return;
     }
@@ -227,32 +236,87 @@
       tvMode = mode; lastTvRect = '';
     }
     if (!/\bholey\b/.test(tv.className)) holey(true);
-    var tr0 = tv.getBoundingClientRect(), r = pic.getBoundingClientRect(), sc = tr0.width / 1920;
-    var x1 = Math.round((r.left - tr0.left) / sc), y1 = Math.round((r.top - tr0.top) / sc), x2 = Math.round((r.right - tr0.left) / sc), y2 = Math.round((r.bottom - tr0.top) / sc);
-    // the page background, minus a hole where the picture goes (works in old Chromium via -webkit-clip-path)
-    var poly = 'polygon(0 0,1920px 0,1920px 1080px,0 1080px,0 ' + y1 + 'px,' + x1 + 'px ' + y1 + 'px,' + x1 + 'px ' + y2 + 'px,' + x2 + 'px ' + y2 + 'px,' + x2 + 'px ' + y1 + 'px,0 ' + y1 + 'px)';
+    // the picture fills the whole frame, its edge included (the frame's border is hidden while a channel shows)
+    var tr0 = tv.getBoundingClientRect(), r = pic.parentNode.getBoundingClientRect(), sc = tr0.width / 1920;
+    // positions inside #tv's border (its green top bar), where the page layer (#tvbg) and the video are placed
+    var ox = tr0.left + (tv.clientLeft || 0) * sc, oy = tr0.top + (tv.clientTop || 0) * sc;
+    var x1 = Math.round((r.left - ox) / sc), y1 = Math.round((r.top - oy) / sc), x2 = Math.round((r.right - ox) / sc), y2 = Math.round((r.bottom - oy) / sc);
+    // the page background, minus a hole where the picture goes (works in old Chromium via -webkit-clip-path).
+    // The hole has the frame's rounded corners, so the picture's square corners never show outside the frame
+    // or its focus ring. polygon() only takes points, so each corner is drawn as a short run of points on the arc.
+    var frame = pic.parentNode, cs = W.getComputedStyle ? W.getComputedStyle(frame) : null;
+    var ratio = frame.offsetWidth ? r.width / frame.offsetWidth : 1;   // on-screen pixels per layout pixel (the page may be scaled to the TV)
+    var rad = cs ? (parseFloat(cs.borderTopLeftRadius) || 0) * ratio / sc : 0;
+    rad = Math.min(rad, (x2 - x1) / 2, (y2 - y1) / 2);
+    var pts = [], N = 8;
+    function arc(cx, cy, a0, a1) { for (var k = 0; k <= N; k++) { var t = (a0 + (a1 - a0) * k / N) * Math.PI / 180; pts.push(Math.round((cx + rad * Math.cos(t)) * 10) / 10 + 'px ' + Math.round((cy + rad * Math.sin(t)) * 10) / 10 + 'px'); } }
+    if (rad >= 1) {   // round the hole the same way round as the square one below: down the left side, along the bottom, up the right, back along the top
+      pts.push(x1 + 'px ' + (Math.round((y1 + rad) * 10) / 10) + 'px');
+      arc(x1 + rad, y2 - rad, 180, 90); arc(x2 - rad, y2 - rad, 90, 0); arc(x2 - rad, y1 + rad, 360, 270); arc(x1 + rad, y1 + rad, 270, 180);
+    } else pts = [x1 + 'px ' + y1 + 'px', x1 + 'px ' + y2 + 'px', x2 + 'px ' + y2 + 'px', x2 + 'px ' + y1 + 'px', x1 + 'px ' + y1 + 'px'];
+    var yIn = rad >= 1 ? Math.round((y1 + rad) * 10) / 10 : y1;
+    var poly = 'polygon(0 0,1920px 0,1920px 1080px,0 1080px,0 ' + yIn + 'px,' + pts.join(',') + ',0 ' + yIn + 'px)';
     bgl.style.webkitClipPath = poly; bgl.style.clipPath = poly;
     if (mode === 'stream') {
       var v = strmEl(); v.style.left = x1 + 'px'; v.style.top = y1 + 'px'; v.style.width = (x2 - x1) + 'px'; v.style.height = (y2 - y1) + 'px'; v.style.display = 'block';
-      if (strmSrc !== c.stream) startStream(c);
+      if (strmSrc !== c.stream) startStream(c); else if (parked) resumeStream();
       return;
     }
     var key = [r.left, r.top, r.width, r.height].join(',');
     if (key !== lastTvRect) { lastTvRect = key; if (S.tvfull) LG.videoFull(); else LG.videoRect(r); }
   }
 
-  /* ---------- internet live channels (HLS): native on LG TVs, hls.js in browsers that need it ---------- */
-  var strm = null, strmSrc = '', hlsObj = null, hlsLoading = false;
+  /* ---------- internet live channels (HLS) ----------
+     Fast start:
+     - hls.js is used wherever the TV or browser supports it (LG webOS TVs do): it starts on a light version of
+       the channel and moves up to full quality as the picture plays, instead of waiting for a heavy one first.
+       The TV's own player is used when hls.js is not ready yet or cannot play the channel.
+     - hls.js is loaded in the background soon after start-up, so the first channel does not wait for it.
+     - leaving Live TV (or a popup over it) only pauses the channel for PARK_MS; coming back resumes at the live
+       point without starting over. After that it is stopped, so idle TVs do not use the hospital's internet. */
+  var strm = null, strmSrc = '', hlsObj = null, hlsLoading = false, hlsWaiters = [], parked = false, parkT = null, strmNative = {};
+  var PARK_MS = 90000;
+  var HLS_FAST = { capLevelToPlayerSize: true, startLevel: 0, testBandwidth: false, startFragPrefetch: true,
+    maxBufferLength: 12, backBufferLength: 10, manifestLoadingMaxRetry: 2, levelLoadingMaxRetry: 2, fragLoadingMaxRetry: 3 };
   function strmEl() { if (!strm) strm = document.getElementById('strm'); return strm; }
+  function loadHls(cb) {
+    if (W.Hls) { if (cb) cb(); return; }
+    if (cb) hlsWaiters.push(cb);
+    if (hlsLoading) return;
+    hlsLoading = true;
+    var s = document.createElement('script'); s.src = 'lib/hls.min.js';
+    function done() { hlsLoading = false; var w = hlsWaiters; hlsWaiters = []; for (var i = 0; i < w.length; i++) w[i](); }
+    s.onload = done; s.onerror = done;
+    document.body.appendChild(s);
+  }
+  App.preloadHls = function () { loadHls(null); };
   function stopStream() {
-    var v = strmEl(); strmSrc = '';
+    var v = strmEl(); strmSrc = ''; parked = false; clearTimeout(parkT);
     if (hlsObj) { try { hlsObj.destroy(); } catch (e) { /* */ } hlsObj = null; }
     v.style.display = 'none';
     try { v.pause(); } catch (e) { /* */ }
     v.removeAttribute('src'); try { v.load(); } catch (e) { /* */ }
   }
+  function parkStream() {
+    var v = strmEl();
+    if (!strmSrc) { v.style.display = 'none'; return; }
+    if (parked) return;
+    parked = true; v.style.display = 'none';
+    try { v.pause(); } catch (e) { /* */ }
+    if (hlsObj) { try { hlsObj.stopLoad(); } catch (e) { /* */ } }
+    clearTimeout(parkT); parkT = setTimeout(stopStream, PARK_MS);
+  }
+  function resumeStream() {
+    var v = strmEl(); parked = false; clearTimeout(parkT);
+    if (hlsObj) { try { hlsObj.startLoad(-1); } catch (e) { /* */ } }   // -1: from the live point, not where it paused
+    else { try { if (v.seekable && v.seekable.length) v.currentTime = Math.max(0, v.seekable.end(v.seekable.length - 1) - 4); } catch (e) { /* */ } }
+    playIt(v);
+  }
   function streamFailed(c) {
     if (!c || strmSrc !== c.stream) return;
+    // hls.js could not play it: try the TV's own player once before giving up on the channel
+    var v = strmEl();
+    if (hlsObj && !strmNative[c.n] && v.canPlayType && v.canPlayType('application/vnd.apple.mpegurl')) { strmNative[c.n] = 1; U.log('stream: hls.js failed, trying the TV player', c.n); startStream(c); return; }
     stopStream(); S.strmFail = c.n; S.strmBad = S.strmBad || {}; S.strmBad[c.n] = 1;
     toast(L('This channel cannot be shown right now. Please try another channel.', 'لا يمكن عرض هذه القناة الآن. جرّب قناة أخرى.', 'Cette chaîne ne peut pas être affichée pour le moment. Essayez-en une autre.'), 'warn', 5000);
     refresh();
@@ -264,27 +328,50 @@
       if (p && p.then) p.then(null, function () { v.muted = true; try { v.play(); } catch (e) { /* */ } });
     } catch (e) { /* */ }
   }
+  // HD off: no higher than 480p (hls.js only; the TV's own player and the tuner choose for themselves)
+  function applyQuality() {
+    if (!hlsObj || !hlsObj.levels || !hlsObj.levels.length) return false;
+    var cap = -1;
+    if (S.set.hd === false) { cap = 0; for (var i = 0; i < hlsObj.levels.length; i++) if ((hlsObj.levels[i].height || 0) <= 480) cap = i; }
+    try { hlsObj.autoLevelCapping = cap; } catch (e) { return false; }
+    return true;
+  }
+  // subtitles on an internet channel, in the patient's language when the channel has it
+  function streamSubs() {
+    var on = !!S.set.subs, want = { en: ['en', 'eng'], ar: ['ar', 'ara'], fr: ['fr', 'fra', 'fre'] }[S.lang] || ['en'], i, pick = -1;
+    function lang(t) { return String(t.lang || t.language || '').toLowerCase().slice(0, 3); }
+    if (hlsObj) {
+      var tr = hlsObj.subtitleTracks || []; if (!tr.length) return false;
+      for (i = 0; i < tr.length && pick < 0; i++) if (want.indexOf(lang(tr[i])) >= 0 || want.indexOf(lang(tr[i]).slice(0, 2)) >= 0) pick = i;
+      try { hlsObj.subtitleDisplay = on; hlsObj.subtitleTrack = on ? (pick < 0 ? 0 : pick) : -1; } catch (e) { return false; }
+      return true;
+    }
+    var tt = strmEl().textTracks; if (!tt || !tt.length) return false;
+    for (i = 0; i < tt.length; i++) if (pick < 0 && (want.indexOf(lang(tt[i])) >= 0 || want.indexOf(lang(tt[i]).slice(0, 2)) >= 0)) pick = i;
+    if (pick < 0) pick = 0;
+    for (i = 0; i < tt.length; i++) tt[i].mode = on && i === pick ? 'showing' : 'disabled';
+    return true;
+  }
   function startStream(c) {
-    var v = strmEl(), url = c.stream;
+    var v = strmEl(), url = c.stream, native = !!(v.canPlayType && v.canPlayType('application/vnd.apple.mpegurl'));
     if (hlsObj) { try { hlsObj.destroy(); } catch (e) { /* */ } hlsObj = null; }
+    parked = false; clearTimeout(parkT);
     strmSrc = url; v.muted = false;
-    v.onerror = function () { streamFailed(c); };
-    if (v.canPlayType && v.canPlayType('application/vnd.apple.mpegurl')) { v.src = url; playIt(v); return; }   // LG TVs, Safari
+    v.onerror = function () { if (!hlsObj) streamFailed(c); };   // hls.js reports its own errors
+    function withNative() { v.removeAttribute('src'); v.src = url; playIt(v); }
     function withHls() {
       if (strmSrc !== url) return;
-      if (!W.Hls || !W.Hls.isSupported()) { streamFailed(c); return; }
-      hlsObj = new W.Hls({ capLevelToPlayerSize: true });
+      v.removeAttribute('src');
+      hlsObj = new W.Hls(HLS_FAST);
       hlsObj.on(W.Hls.Events.ERROR, function (ev, d) { if (d && d.fatal) streamFailed(c); });
-      hlsObj.on(W.Hls.Events.MANIFEST_PARSED, function () { playIt(v); });
-      hlsObj.loadSource(url); hlsObj.attachMedia(v);
+      hlsObj.on(W.Hls.Events.MANIFEST_PARSED, function () { applyQuality(); if (!parked) playIt(v); });
+      hlsObj.on(W.Hls.Events.SUBTITLE_TRACKS_UPDATED, function () { if (S.set.subs) streamSubs(); });
+      hlsObj.attachMedia(v); hlsObj.loadSource(url);
     }
-    if (W.Hls) { withHls(); return; }
-    if (hlsLoading) return;
-    hlsLoading = true;
-    var s = document.createElement('script'); s.src = 'lib/hls.min.js';
-    s.onload = function () { hlsLoading = false; withHls(); };
-    s.onerror = function () { hlsLoading = false; streamFailed(c); };
-    document.body.appendChild(s);
+    var hlsOk = W.Hls && W.Hls.isSupported() && !strmNative[c.n];
+    if (hlsOk) { withHls(); return; }
+    if (native) { withNative(); return; }             // the TV's own player: hls.js not loaded yet, or it could not play this channel
+    loadHls(function () { if (strmSrc !== url) return; if (W.Hls && W.Hls.isSupported()) withHls(); else streamFailed(c); });
   }
   function syncChannel() {
     LG.refreshCurrent(function (cur) {
@@ -542,7 +629,24 @@
       case 'accent': S.accent = arg === 'def' ? '' : arg; UI.savePatient(); render(fx); return;
       case 'profile': var pf = UI.setProfile(arg); UI.savePatient(); render(fx); if (pf) toast(L('Profile: ' + pf[1], 'الملف: ' + pf[2], 'Profil : ' + tr(pf[1]))); return;
       case 'tgl':
+        if (arg === 'hd') {   // picture quality on Live TV: HD (on unless turned off) or standard
+          S.set.hd = S.set.hd === false; UI.savePatient(); render(fx);
+          var qok = applyQuality();
+          toast(!qok ? L('Picture quality cannot be changed on this channel.', 'لا يمكن تغيير جودة الصورة في هذه القناة.', 'La qualité d’image ne peut pas être modifiée sur cette chaîne.')
+            : S.set.hd ? L('HD picture', 'صورة عالية الدقة', 'Image HD') : L('Standard picture · uses less of the hospital internet', 'صورة عادية · استهلاك أقل للإنترنت', 'Image standard · utilise moins Internet'), qok ? null : 'warn');
+          return;
+        }
         S.set[arg] = !S.set[arg]; UI.savePatient(); render(fx);
+        // switches whose effect is not visible at once say what they did
+        if (arg === 'night') {
+          var ns = CFG.behaviour.nightStart, ne = CFG.behaviour.nightEnd;
+          toast(!S.set.night ? L('Night dimming off', 'تم إيقاف تخفيف الإضاءة ليلاً', 'Atténuation de nuit désactivée')
+            : UI.inNight() ? L('Screen dimmed for the night, until ' + ne, 'تم تخفيف إضاءة الشاشة حتى ' + ne, 'Écran atténué pour la nuit, jusqu’à ' + ne)
+            : L('Night dimming on · the screen dims at ' + ns, 'تخفيف الإضاءة مفعّل · تبدأ الساعة ' + ns, 'Atténuation activée · l’écran s’atténue à ' + ns));
+        }
+        if (arg === 'subs' && S.scr === 'settings') toast(S.set.subs ? L('Subtitles on · shown on TV channels that have them', 'الترجمة مفعّلة · تظهر في القنوات التي توفرها', 'Sous-titres activés · sur les chaînes qui en ont')
+          : L('Subtitles off', 'تم إيقاف الترجمة النصية', 'Sous-titres désactivés'));
+        if (arg === 'subs' && tvMode === 'stream') { if (!streamSubs() && S.set.subs) toast(L('This channel has no subtitles.', 'لا توجد ترجمة نصية لهذه القناة.', 'Cette chaîne n’a pas de sous-titres.'), 'warn'); return; }
         if (arg === 'subs') LG.subtitles(S.set.subs, S.lang, function (ok) { if (!ok && S.set.subs && LG.hasTuner()) toast(L('This channel has no subtitles.', 'لا توجد ترجمة نصية لهذه القناة.', 'Cette chaîne n’a pas de sous-titres.'), 'warn'); });
         return;
       case 'notify': S.notify[arg] = !S.notify[arg]; UI.savePatient();
@@ -561,6 +665,8 @@
       /* staff setup */
       case 'kp': setupKey(arg); return;
       case 'setupcancel': closeSetup(); return;
+      case 'resettv': openReset(); return;
+      case 'resetdo': resetTv(); return;
       case 'setupload': loadUnits(); return;
       case 'unit': S.setup.unit = +arg; S.setup.step = 'room'; render(); return;
       case 'setupunits': S.setup.step = 'unit'; render(); return;
@@ -614,16 +720,27 @@
     var diag = '<div class="sdiag">Lbaih TV ' + U.esc(CFG.version) + ' &middot; ' + U.esc(LG.kind) + (info.length ? ' &middot; ' + U.esc(info.join(' · ')) : '') +
       '<br>Browser: ' + U.esc((Compat.nogrid ? 'no grid · ' : '') + (Compat.nofg ? 'no flex gap · ' : '') + (Compat.novars ? 'no CSS variables · ' : '') + (Compat.noemoji ? 'no colour emoji' : 'full support')) +
       '<br>Kuzzle ' + U.esc(CFG.kuzzle.host + ':' + CFG.kuzzle.port) + ' &middot; ' + U.esc(Data.mock ? 'demo data' : Data.conn) +
-      '<br>MediaCare ' + U.esc(CFG.mediacare.url || 'not set') + ' (' + ({ kuzzle: 'hospital settings', tv: 'this TV', env: 'site file' }[CFG.mediacare.source] || '') + ') &middot; ' + (W.MediaCare ? (W.MediaCare.state === 'error' ? '<b style="color:var(--red)">not reachable</b> (Server settings)' : W.MediaCare.state === 'ready' ? (C.LIB.length + ' videos') : U.esc(W.MediaCare.state)) : '') +
+      '<br>MediaCare ' + U.esc(CFG.mediacare.url || 'not set') + ' (' + ({ kuzzle: 'hospital settings', tv: 'this TV', env: 'site file' }[CFG.mediacare.source] || '') + ') &middot; ' + (W.MediaCare ? (W.MediaCare.state === 'error' ? '<b style="color:var(--red)">not reachable</b> (Server settings)' : W.MediaCare.state === 'ready' ? (C.LIB.length + ' videos' + (W.MediaCare.via === 'snapshot' ? ' (list saved at build ' + U.esc(String(W.MediaCare.snapshotAt || '').slice(0, 10)) + ')' : '')) : U.esc(W.MediaCare.state)) : '') +
       '<br>' + (S.loc ? 'Room on this TV: <b>' + U.esc(S.loc) + '</b> (' + U.esc(S.locSource) + ')' : 'No room set on this TV yet') + '</div>';
     var h = '<section class="scr on"><div class="cont" style="padding:2.4em 3em"><div class="chead"><h2>TV setup</h2><span class="sub2">For hospital staff</span></div>';
     if (su.step === 'pin') {
       var dots = ''; for (var i = 0; i < 4; i++) dots += '<i class="' + (i < su.pin.length ? 'on' : '') + '"></i>';
-      h += '<div class="lockwrap"><div class="lockL"><span class="lockic">' + UI.ic('set') + '</span><h3>Enter the setup PIN</h3><p>Use the number keys or the keypad, then choose the ward and bed this TV is in.</p>' +
+      h += '<div class="lockwrap"><div class="lockL"><span class="lockic">' + UI.ic('set') + '</span>' +
+        (su.purpose === 'reset' ? '<h3>Enter the setup PIN to reset this TV</h3><p>Use the number keys or the keypad. Nothing is reset until you confirm on the next screen.</p>'
+          : '<h3>Enter the setup PIN</h3><p>Use the number keys or the keypad, then choose the ward and bed this TV is in.</p>') +
         (su.bad ? '<p style="color:var(--red);font-weight:700">That PIN is not right. Try again.</p>' : '') + diag + '</div>' +
         '<div class="pinbox"><div class="pindots' + (su.bad ? ' bad' : '') + '">' + dots + '</div><div class="keypad">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '←'].map(function (k) {
           return '<button class="kb2' + (k === 'C' ? ' wide' : '') + '" data-nav data-fx="kp-' + k + '" data-act="kp:' + k + '">' + k + '</button>'; }).join('') + '</div>' +
         btn('setupcancel', 'Cancel', 'ghost', 'su-cancel') + '</div></div>';
+    } else if (su.step === 'reset') {
+      // reset this TV: what it clears, and a clear way out (focus starts on Cancel)
+      h += '<div class="lockwrap"><div class="lockL"><span class="lockic" style="background:var(--red-w);color:var(--red)">' + UI.ic('set') + '</span><h3>Reset this TV?</h3>' +
+        '<p>The TV starts again from the very beginning, as when it was first switched on. These are cleared from this TV:</p>' +
+        '<ul class="rstlist"><li>Its room and bed' + (S.loc ? ' (now <b class="ltr">' + U.esc(S.loc) + '</b>)' : '') + '</li><li>The patient’s choices: language, text size, look, reminders and the rest</li>' +
+        '<li>Its own server settings, if it has any' + (CFG.serverOverride ? ' (<b>it has</b>)' : '') + '</li></ul>' +
+        '<p>Nothing in the hospital whiteboard is changed.' + (LG.roomNumber() ? ' <b>This TV gets its room from the TV’s own settings (room ' + U.esc(LG.roomNumber()) + '), so it will pick that room again.</b> Change it in the TV’s installer menu first.' : '') + '</p>' + diag + '</div>' +
+        '<div class="pinbox" style="justify-content:center"><div class="srow" style="display:flex;flex-direction:column;gap:.7em;min-width:14em">' +
+        btn('resetdo', 'Reset and start again', 'danger', 'su-resetgo') + btn('setupcancel', 'Cancel', 'ghost', 'su-cancel') + '</div></div></div>';
     } else if (su.step === 'unit') {
       h += (su.err ? '<p style="color:var(--red);font-weight:700">Could not load the room list from the whiteboard (Kuzzle ' + U.esc(CFG.kuzzle.host + ':' + CFG.kuzzle.port) + ').</p>' +
           '<div style="display:flex;gap:.6em" class="srow">' + btn('setupserver', 'Server settings', '', 'su-srv-err') + btn('setupload', 'Try again', 'ghost', 'su-retry') + '</div>'
@@ -674,7 +791,7 @@
     su.testing = true; su.test = {}; render('sv-test');
     var left = 2;
     function one() { if (--left === 0) { su.testing = false; if (S.scr === 'setup' && su.step === 'server') render('sv-test'); } }
-    probe((v.kuzzleSsl ? 'https://' : 'http://') + v.kuzzleHost + ':' + v.kuzzlePort + '/_now', function (ok, info) {
+    probe(CFG.kuzzleUrl('http', v.kuzzleHost, v.kuzzlePort, v.kuzzleSsl) + '/_now', function (ok, info) {
       su.test.kuzzle = { ok: ok, text: ok ? 'reachable (' + v.kuzzleHost + ':' + v.kuzzlePort + ')' : 'not reachable: ' + info }; one();
     });
     if (!v.mediacareUrl) { su.test.mediacare = { ok: false, text: 'no address' }; one(); return; }
@@ -696,12 +813,27 @@
   function btn(act, label, cls, fx) { return '<button class="btn ' + (cls || '') + '" data-nav data-act="' + act + '" data-fx="' + fx + '">' + label + '</button>'; }
   function openSetup() { S.setup = { step: 'pin', pin: '', bad: false, units: null, unit: 0, err: false, from: S.scr }; closeLayer(); S.scr = 'setup'; render(); }
   App.openSetup = openSetup;
+  // Settings > This TV > Reset this TV: the staff PIN, then a confirm screen, then a fresh start
+  function openReset() { openSetup(); S.setup.purpose = 'reset'; render('kp-1'); }
+  function resetTv() {
+    // everything this app saved on the TV (room, patient choices, own server settings, copies of hospital data)
+    try { var ls = W.localStorage, keys = []; for (var i = 0; i < ls.length; i++) { var k = ls.key(i); if (k && k.indexOf('lbaih.') === 0) keys.push(k); } for (i = 0; i < keys.length; i++) ls.removeItem(keys[i]); } catch (e) { /* */ }
+    try { if (W.sessionStorage) W.sessionStorage.clear(); } catch (e) { /* */ }
+    LG.stopChannel(); stopStream();
+    S.scr = 'boot'; S.problem = 'connecting'; closeLayer(); render();
+    // start again without a room in the address (?loc=), so the TV really begins at the start; a demo stays a demo
+    var keep = U.param('mock') ? '?mock=1' : '';
+    setTimeout(function () { try { W.location.replace(W.location.pathname + keep); } catch (e) { W.location.reload(); } }, 300);
+  }
   function closeSetup() { var back = S.setup.from; if (!S.loc) { S.problem = 'noroom'; S.scr = 'boot'; render(); return; } S.scr = back && back !== 'setup' && back !== 'boot' ? back : 'standby'; render(); }
   function setupKey(k) {
     var su = S.setup;
     if (k === 'C') su.pin = ''; else if (k === '←') su.pin = su.pin.slice(0, -1); else if (su.pin.length < 4) su.pin += k;
     su.bad = false;
-    if (su.pin.length === 4) { if (su.pin === String(CFG.room.setupPin)) { su.step = 'unit'; su.pin = ''; render(); loadUnits(); return; } su.bad = true; su.pin = ''; }
+    if (su.pin.length === 4) {
+      if (su.pin === String(CFG.room.setupPin)) { su.pin = ''; if (su.purpose === 'reset') { su.step = 'reset'; render('su-cancel'); return; } su.step = 'unit'; render(); loadUnits(); return; }
+      su.bad = true; su.pin = '';
+    }
     refresh();
   }
   function loadUnits() {
@@ -833,6 +965,9 @@
   function boot() {
     tv = document.getElementById('tv'); host = document.getElementById('screens'); ans = document.getElementById('answer'); ov = document.getElementById('ov'); ovbx = document.getElementById('ovbx');
     tst = document.getElementById('toast'); bgl = document.getElementById('tvbg'); banners = document.getElementById('lbanners');
+    // the live picture is placed again when a screen has finished sliding in (see liveTv)
+    host.addEventListener('animationend', function (e) { if (e.target && e.target.parentNode === host) tvSettle(); }, false);
+    host.addEventListener('webkitAnimationEnd', function (e) { if (e.target && e.target.parentNode === host) tvSettle(); }, false);
     Compat.detect();
     tv.className = 'tv' + Compat.classes();
     UI.loadPatient();
@@ -884,7 +1019,7 @@
       var x = new W.XMLHttpRequest(), done = false;
       function end(ok) { if (done) return; done = true; if (!ok) { cb(false); return; } if (++i < steps.length) next(); else cb(true); }
       try {
-        x.open('GET', kzBase(k) + steps[i], true); x.timeout = 8000;
+        x.open('GET', CFG.kuzzleUrl('http', k.host, k.port, k.ssl) + steps[i], true); x.timeout = 8000;
         x.onload = function () { var j = null; try { j = JSON.parse(x.responseText); } catch (e) { /* */ } end(!!j && !j.error && (i === 0 || j.result === true)); };
         x.onerror = x.ontimeout = function () { end(false); };
         x.send(null);
@@ -932,6 +1067,8 @@
       // the hospital's MediaCare library: education videos and relaxation media, read live (js/mediacare.js)
       if (W.MediaCare) W.MediaCare.start(function () { if (!layer.kind && ['education', 'relax', 'home', 'livetv'].indexOf(S.scr) >= 0) refresh(); });
       if (S.ch === null || !UI.chByN(S.ch) || UI.chByN(S.ch).n !== S.ch) S.ch = C.CH.length ? C.CH[0].n : null;
+      // the live-channel player, loaded in the background once the first screen is up, so Live TV starts at once
+      if (C.CH.some(function (c) { return c.stream; })) setTimeout(App.preloadHls, 3000);
       Data.onRoom = onRoom; Data.onConn = function () { if (Data.conn === 'online' && U.store.get('kzMove', null)) U.store.set('kzMove', null); updateBanners(); }; Data.onAnswered = onAnswered; Data.onWardMessage = onWardMessage;
       LG.on(function (kind) { if (kind === 'channel' || kind === 'current') { var c = LG.matchChannel(C.CH, LG.current); if (c && c.n !== S.ch) { S.ch = c.n; UI.savePatient(); if (S.scr === 'livetv' || S.scr === 'home') refresh(); } } });
       LG.detect(function () {

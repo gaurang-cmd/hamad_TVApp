@@ -1,0 +1,11 @@
+{
+  "name": "lbaih-adminapp",
+  "version": "2.1.0",
+  "private": true,
+  "description": "Lbaih hospital settings page (for staff): the settings every Lbaih TV uses, saved in Kuzzle",
+  "scripts": {
+    "start": "node tools/serve.js",
+    "build": "node tools/build.js",
+    "build:env": "node tools/env.js"
+  }
+}

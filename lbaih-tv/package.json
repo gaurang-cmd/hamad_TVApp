@@ -1,0 +1,16 @@
+{
+  "name": "lbaih-bedside-tv",
+  "version": "2.1.0",
+  "private": true,
+  "description": "Lbaih bedside TV app for LG Pro:Centric TVs",
+  "scripts": {
+    "build": "node tools/build-env.js && node tools/build-css.js && node tools/build-media-snapshot.js && node tools/build-dist.js",
+    "build:media": "node tools/build-media-snapshot.js",
+    "package": "npm run build && node tools/build-ipk.js",
+    "build:env": "node tools/build-env.js",
+    "build:css": "node tools/build-css.js",
+    "start": "node tools/serve.js",
+    "relay": "node tools/media-relay.js",
+    "check-channels": "node tools/check-channels.js"
+  }
+}

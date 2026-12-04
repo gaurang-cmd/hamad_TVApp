@@ -199,17 +199,43 @@
   }
   function roomLine() { var m = M(); if (!m) return ''; return L('Room ' + m.room + ', bed ' + m.bed + ' &middot; Ward ' + m.unit, 'غرفة ' + arDigits(m.room) + '، سرير ' + arDigits(m.bed) + ' &middot; جناح ' + m.unit, 'Chambre ' + m.room + ', lit ' + m.bed + ' &middot; Service ' + m.unit); }
 
-  /* ---------- the day (design: DAY, UPNEXT) = ward schedule + whiteboard rounds + Maghrib ---------- */
+  /* ---------- the day (design: DAY, UPNEXT) = the room's schedule from Kuzzle + ward schedule + whiteboard rounds + Maghrib ---------- */
+  // the colour of a schedule item, from what it is about
+  var SCHED_LOOK = [
+    [/breakfast|lunch|dinner|snack|meal|tea|refreshment|food/i, '#d9a23a', ['Your meal is brought to your bed', 'تُحضر وجبتك إلى سريرك', 'Votre repas est apporté au lit']],
+    [/medic|drug|vital/i, '#7a72cc', ['Your nurse brings your medicines', 'تُحضر الممرضة أدويتك', 'L’infirmière apporte vos médicaments']],
+    [/doctor|nurs|check|assess|review|round/i, '#4aa3d6', ['Your care team will come to you', 'سيأتي إليك فريق الرعاية', 'Votre équipe de soins viendra vous voir']],
+    [/therap|physio|exercis|walk/i, '#5f8f3c', ['Someone will come to help you', 'سيأتي من يساعدك', 'Quelqu’un viendra vous aider']],
+    [/visit|family/i, '#c4678f', ['Visitors are welcome', 'الزوار مرحب بهم', 'Les visiteurs sont les bienvenus']],
+    [/rest|relax|sleep|bed|wake|fresh/i, '#2e8b84', ['Time for you', 'وقت لك', 'Un moment pour vous']]
+  ];
+  function schedLook(text) { for (var i = 0; i < SCHED_LOOK.length; i++) if (SCHED_LOOK[i][0].test(text)) return SCHED_LOOK[i]; return [null, '#4aa3d6', null]; }
+  // the room's schedule for today. Items dated today are shown as they are; a list with nothing dated today is
+  // the patient's daily routine, so each item is shown today at its time of day.
+  function roomSchedule(m) {
+    var list = m && m.schedule ? m.schedule : [], today = U.local().toISOString().slice(0, 10), mine = [], i;
+    for (i = 0; i < list.length; i++) if (U.local(list[i].ms).toISOString().slice(0, 10) === today) mine.push({ ms: list[i].ms, it: list[i] });
+    if (!mine.length) for (i = 0; i < list.length; i++) mine.push({ ms: U.atLocal(U.hm(list[i].ms), 0), it: list[i] });
+    return mine.map(function (x) {
+      var lk = schedLook(x.it.en);
+      return { ms: x.ms, en: x.it.en, ar: x.it.ar, fr: x.it.fr, c: lk[1], src: 'room', d: lk[2] || ['From your care plan', 'من خطة رعايتك', 'D’après votre plan de soins'] };
+    });
+  }
   function day() {
-    var out = [], now = U.now(), m = M(), i;
+    var out = roomSchedule(M()), now = U.now(), m = M(), i;
     for (i = 0; i < CFG.schedule.length; i++) { var s = CFG.schedule[i]; out.push({ ms: U.atLocal(s.time, 0), en: s.en, ar: s.ar, d: s.d, c: s.c }); }
     if (m) for (i = 0; i < m.rounds.length; i++) {
       var r = m.rounds[i]; if (r.ms < now - 12 * 3600000 || r.ms > now + 20 * 3600000) continue;
       if (r.type === 'TRANSPORT') out.push({ ms: r.ms, en: r.sub || 'Transport', ar: r.sub || 'نقل', d: ['Someone will collect you from the room', 'سيأتي من يصطحبك من الغرفة'], c: '#7a72cc' });
       else out.push({ ms: r.ms, en: 'Care team round', ar: 'جولة فريق الرعاية', d: ['From the ward whiteboard', 'من لوحة الجناح'], c: '#4aa3d6' });
     }
-    var mg = W.Prayer.today().list[3];
-    out.push({ ms: mg.ms, en: 'Maghrib prayer', ar: 'صلاة المغرب', d: ['Reminder on this screen five minutes before', 'تذكير على هذه الشاشة قبل خمس دقائق'], c: '#7a4f78' });
+    // all five prayers; each says whether its reminder is on (the bells on the Prayer screen)
+    var pl = W.Prayer.today().list, PFR = ['Prière du Fajr', 'Prière du Dhuhr', 'Prière de l’Asr', 'Prière du Maghrib', 'Prière de l’Isha'];
+    for (i = 0; i < pl.length; i++) {
+      out.push({ ms: pl[i].ms, en: PNAME[i][0] + ' prayer', ar: 'صلاة ' + PNAME[i][1], fr: PFR[i], c: '#7a4f78', prayer: i,
+        d: S.notify[i] ? ['Reminder on this screen five minutes before', 'تذكير على هذه الشاشة قبل خمس دقائق', 'Rappel sur cet écran cinq minutes avant']
+          : ['No reminder · turn it on in Prayer', 'بدون تذكير · فعّله من شاشة الصلاة', 'Pas de rappel · activez-le dans Prière'] });
+    }
     out.sort(function (a, b) { return a.ms - b.ms; });
     var next = null; for (i = 0; i < out.length; i++) if (out[i].ms > now && !next) next = out[i];
     var nowRow = { ms: now, now: 1, en: 'Now', ar: 'الآن', c: '#4aa3d6',
@@ -500,7 +526,7 @@
   }
   SC.settings = function () {
     var h = chead(L('Settings', 'الإعدادات'), L('Language, profile and accessibility', 'اللغة والملف الشخصي وسهولة الوصول'), '');
-    h += '<div class="setg">' +
+    h += '<div class="setg" data-scroll>' +
       '<div class="cd"><h3><span class="em">' + em('&#127760;'.replace('&#127760;', '🌐')) + '</span>' + L('Your language', 'لغتك') + '</h3><div class="lbig">' + LANGS.map(function (g) {
         var sub = S.lang === 'ar' ? g[3] : S.lang === 'fr' ? (g[0] === 'en' ? 'Anglais' : g[0] === 'ar' ? 'Arabe' : 'Français') : (g[0] === 'fr' ? 'French' : g[0] === 'ar' ? 'Arabic' : 'English');
         return '<button class="' + (S.lang === g[0] ? 'on' : '') + '" data-nav data-fx="sl-' + g[0] + '" data-act="setlang:' + g[0] + '"><b lang="' + g[0] + '">' + g[1] + '</b><small>' + sub + '</small></button>';
@@ -515,7 +541,8 @@
       '<div class="cd"><h3><span class="em">' + em('👀') + '</span>' + L('Seeing and hearing', 'الرؤية والسمع') + '</h3>' +
       swRow('subs', 'st-subs', 'Subtitles', 'الترجمة النصية', 'On TV channels', 'على القنوات', S.set.subs) +
       swRow('hc', 'st-hc', 'High contrast', 'تباين عالٍ', 'Brighter outlines and text', 'حدود ونص أوضح', S.set.hc) +
-      swRow('night', 'st-night', 'Night dimming', 'تخفيف الإضاءة ليلاً', 'Softer screen after dark', 'شاشة أهدأ بعد الغروب', S.set.night) + '</div>' +
+      swRow('night', 'st-night', 'Night dimming', 'تخفيف الإضاءة ليلاً', 'Softer screen from ' + CFG.behaviour.nightStart + ' to ' + CFG.behaviour.nightEnd,
+        'شاشة أهدأ من ' + CFG.behaviour.nightStart + ' إلى ' + CFG.behaviour.nightEnd, S.set.night) + '</div>' +
       '<div class="cd lk"><h3><span class="em">' + em('🎨') + '</span>' + L('How your screen looks', 'مظهر الشاشة') + '</h3><div class="segb">' +
       SKINS.map(function (k) { return '<button class="sk' + (S.skin === k[0] ? ' on' : '') + '" data-nav data-fx="sk-' + k[0] + '" data-act="cf:skin:' + k[0] + '"><span class="sw" style="background:' + k[2] + '"></span>' + L(SKIN_NM[k[0]][0], SKIN_NM[k[0]][1]) + '</button>'; }).join('') + '</div>' +
       '<div class="segb"><span style="font-size:.78em;color:var(--ink2b);font-weight:700;align-self:center">' + L('Shape', 'الشكل') + '</span>' +
@@ -524,7 +551,13 @@
       ISTYLES.map(function (k) { return '<button class="sk' + (S.istyle === k[0] ? ' on' : '') + '" data-nav data-fx="ist-' + k[0] + '" data-act="cf:istyle:' + k[0] + '">' + L(k[1], k[2]) + '</button>'; }).join('') + '</div>' +
       '<div class="accrow"><span class="lb2">' + L('Colour', 'اللون', 'Couleur') + '</span>' + ACCS.map(function (k) {
         return '<button class="' + ((S.accent || '') === k[0] ? 'on' : '') + '" data-nav data-fx="ac-' + (k[0] || 'def').replace('#', '') + '" data-act="accent:' + (k[0] || 'def') + '" style="background:' + k[1] + '" aria-label="' + (k[0] || 'Lbaih') + '"></button>';
-      }).join('') + '</div></div></div>';
+      }).join('') + '</div></div>' +
+      // for hospital staff: start this TV again from the very beginning (PIN, then confirm; js/app.js openReset)
+      '<div class="cd rstcd"><h3><span class="em">' + em('⚙️') + '</span>' + L('This TV', 'هذا التلفاز', 'Ce téléviseur') + '<small>' + L('For hospital staff', 'لطاقم المستشفى', 'Pour le personnel') + '</small></h3>' +
+      '<button class="trow" data-nav data-fx="st-reset" data-act="resettv"><span style="min-width:0"><span class="tk" style="display:block;color:var(--ink0)">' + L('Reset this TV', 'إعادة ضبط هذا التلفاز', 'Réinitialiser ce téléviseur') + '</span>' +
+      '<span class="note2" style="display:block">' + L('Wrong room? Starts the TV again from the beginning · needs the setup PIN', 'غرفة خاطئة؟ يبدأ التلفاز من جديد · يتطلب رمز الإعداد', 'Mauvaise chambre ? Recommence depuis le début · code requis') + '</span></span>' +
+      '<span class="rstgo">' + L('Reset', 'إعادة ضبط', 'Réinitialiser') + '</span></button></div>' +
+      '</div>';
     return shell(h, L('Changes apply straight away and are cleared when you are discharged', 'تُطبَّق التغييرات فوراً وتُمسح عند خروجك'));
   };
 
@@ -650,10 +683,10 @@
   }
   function bodyDay() {
     var DAY = day();
-    return '<div class="tl">' + DAY.map(function (x, i) {
+    return '<div class="tl" data-scroll>' + DAY.map(function (x, i) {
       return '<button class="tlrow ' + (x.now ? 'now' : x.st) + '" data-nav data-fx="d-' + i + '" data-act="ov:day:' + i + '" style="width:100%;border:0;background:none;font:inherit;color:inherit;text-align:start">' +
         '<span class="tlt ltr">' + U.hm(x.ms) + '</span><span class="tld" style="background:' + x.c + '"></span>' +
-        '<span class="tlb"><span class="tt2">' + L(x.en, x.ar) + '</span><span class="td2">' + L(x.d[0], x.d[1], x.d[2]) + '</span></span></button>';
+        '<span class="tlb"><span class="tt2">' + L(x.en, x.ar, x.fr) + '</span><span class="td2">' + L(x.d[0], x.d[1], x.d[2]) + '</span></span></button>';
     }).join('') + '</div>';
   }
 
@@ -667,10 +700,16 @@
     var nx = S.prog && S.prog.ch === c.n && S.prog.next && S.prog.next.title ? { en: S.prog.next.title, ar: S.prog.next.title } : (pg && C.PRG[c.n] ? progAt(c.n, pg.e, ci * 60) : null);
     // the live picture (internet stream or the TV's tuner) shows through the hole in the page
     var live = c.stream ? S.strmFail !== c.n : !!(W.LG && W.LG.hasTuner());
-    var vid = '<button class="tvv' + (live ? ' live' : '') + '" data-nav data-fx="tv-pic" data-act="tvfull" data-default>' +
+    // HD (picture quality) and CC (subtitles) are buttons of their own on the picture. Focus: Up from the picture
+    // goes to HD; Left/Right moves between HD and CC; Down goes back to the picture (Nav: data-nav-<direction>).
+    var hd = S.set.hd !== false;
+    var vid = '<button class="tvv' + (live ? ' live' : '') + '" data-nav data-fx="tv-pic" data-act="tvfull" data-default data-nav-up="tv-hd">' +
       '<span class="pic" style="' + (live ? 'background:transparent' : grad(c.c[0], c.c[1])) + '">' + (live ? '' : '<i></i>') + '</span>' +
       '<span class="tvb"><span class="n">' + c.n + '</span><b>' + e(c.name) + '</b></span>' +
-      '<span class="tvt"><span class="on">HD</span><span' + (S.set.subs ? ' class="on"' : '') + '>CC</span><span class="ltr">' + nowQ() + '</span></span>' +
+      '<span class="tvt">' +
+        '<span class="tvk' + (hd ? ' on' : '') + '" data-nav data-fx="tv-hd" data-act="tgl:hd" data-nav-row="tvt" data-nav-down="tv-pic" data-nav-up="none" title="' + L('Picture quality', 'جودة الصورة') + '">' + (hd ? 'HD' : 'SD') + '</span>' +
+        '<span class="tvk' + (S.set.subs ? ' on' : '') + '" data-nav data-fx="tv-cc" data-act="tgl:subs" data-nav-row="tvt" data-nav-down="tv-pic" data-nav-up="none" title="' + L('Subtitles', 'الترجمة النصية') + '">CC</span>' +
+        '<span class="ltr">' + nowQ() + '</span></span>' +
       '<span class="tvi"><span class="lv">' + L('LIVE', 'مباشر') + '</span><h3>' + e(pg ? L(pg.en, pg.ar) : c.name) + '</h3>' +
       '<div class="tvs2">' + (pg ? '<span class="ltr">' + hm(pg.s) + ' – ' + hm(pg.e) + '</span> &middot; ' : '') + e(c.name) + (nx ? ' &middot; ' + L('Next: ', 'التالي: ') + e(L(nx.en, nx.ar)) : '') + '</div>' +
       (pg ? '<div class="prg"><i style="width:' + pct + '%"></i></div>' : '') + '</span><span class="okh">' + L('OK for full screen', 'OK لملء الشاشة') + '</span></button>';
@@ -959,7 +998,8 @@
       '<button class="btn" data-nav data-close data-fx="ov-ok">' + L('Close', 'إغلاق', 'Fermer') + '</button>' }; },
     day: function (i) { var d = day()[i]; if (!d) return null;
       return { c: '', h: ovHead('cal', L(d.en, d.ar), 'blue') + '<div class="big ltr" style="font-size:2em;font-weight:300">' + U.hm(d.ms) + '</div><p>' + L(d.d[0], d.d[1], d.d[2]) + '</p>' +
-      '<div class="prov">' + L('From the ward schedule &middot; times can change without warning', 'من جدول القسم &middot; قد تتغير الأوقات دون إشعار') + '</div>' +
+      '<div class="prov">' + (d.prayer !== undefined ? L('Prayer times for the hospital &middot; reminders are set on the Prayer screen', 'أوقات الصلاة للمستشفى &middot; التذكيرات من شاشة الصلاة', 'Horaires de prière de l’hôpital &middot; rappels dans l’écran Prière') : d.src === 'room' ? L('From your care plan &middot; times can change', 'من خطة رعايتك &middot; قد تتغير الأوقات', 'D’après votre plan de soins &middot; les horaires peuvent changer')
+        : L('From the ward schedule &middot; times can change without warning', 'من جدول القسم &middot; قد تتغير الأوقات دون إشعار')) + '</div>' +
       '<button class="btn" data-nav data-close data-fx="ov-ok">' + L('Close', 'إغلاق') + '</button>' }; },
     appt: function () { var up = CFG.upcoming; if (!up) return null;
       return { c: '', h: ovHead('cal', L(up.title[0], up.title[1], up.title[2]), 'blue') + '<p>' + L(up.detail[0], up.detail[1], up.detail[2]) + '</p>' +

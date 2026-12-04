@@ -28,7 +28,9 @@ W.LBAIH_CONFIG = {
      read live from the MediaCare server's folders. New files appear on the TVs within refreshMinutes.
      The MediaCare address, like the other hospital settings, is managed on the settings page (admin.html)
      and kept in Kuzzle (js/site-settings.js); this value is only the starting one. ---- */
-  mediacare: { url: env('MEDIACARE_URL', 'http://192.168.1.20:8080/MediaCareContent/'), refreshMinutes: num('MEDIACARE_REFRESH_MINUTES', 10) },
+  mediacare: { url: env('MEDIACARE_URL', 'http://192.168.1.20:8080/MediaCareContent/'), refreshMinutes: num('MEDIACARE_REFRESH_MINUTES', 10),
+    // the MediaCare relay (tools/media-relay.js) that passes MediaCare's folder lists on to the TVs; null = none
+    relay: env('MEDIACARE_RELAY', null) },
 
   /* ---- Kuzzle ---- */
   kuzzle: {
@@ -39,7 +41,7 @@ W.LBAIH_CONFIG = {
     historyIndex: 'unit_history', historyCollection: 'events',   // admissions and answered calls
     // the hospital settings document every TV reads (saved from the settings page, admin.html)
     settings: { collection: env('KUZZLE_SETTINGS_COLLECTION', 'lbaihSettings'), id: env('KUZZLE_SETTINGS_DOC', 'constantLbaih') },
-    pollSeconds: num('KUZZLE_POLL_SECONDS', 20), offlineBannerSeconds: num('OFFLINE_BANNER_SECONDS', 20), requestTimeoutMs: 10000
+    pollSeconds: num('KUZZLE_POLL_SECONDS', 20), siteCheckSeconds: num('KUZZLE_SETTINGS_CHECK_SECONDS', 10), offlineBannerSeconds: num('OFFLINE_BANNER_SECONDS', 20), requestTimeoutMs: 10000
   },
 
   /* ---- Which room is this TV in? Checked in this order:
@@ -151,6 +153,16 @@ W.LBAIH_CONFIG = {
     if (o.mediacareUrl) C.mediacare.url = String(o.mediacareUrl);
     C.serverOverride = o;
   }
+  /* The address of a Kuzzle server. On the TVs (and any page not opened from the preview server) it is the
+     server itself. When the page comes from tools/serve.js, that server sets LBAIH_KUZZLE_RELAY and forwards
+     Kuzzle for the page (/kzrelay/<http|https>/<host:port>), so a browser that may not reach the hospital
+     network directly (such as Claude's browser pane) still gets live data. */
+  C.kuzzleUrl = function (scheme, host, port, ssl) {
+    var loc = W.location, relay = W.LBAIH_KUZZLE_RELAY;
+    if (relay && /^https?:$/.test(loc.protocol))
+      return (scheme === 'ws' ? (loc.protocol === 'https:' ? 'wss' : 'ws') : loc.protocol.replace(':', '')) + '://' + loc.host + relay + (ssl ? 'https' : 'http') + '/' + host + ':' + port;
+    return scheme + (ssl ? 's' : '') + '://' + host + ':' + port;
+  };
   // the address used when Kuzzle gives none (this TV's own setting, else .env); Kuzzle's address replaces url once the room loads
   C.mediacare.fallbackUrl = C.mediacare.url;
   C.mediacare.source = o && o.mediacareUrl ? 'tv' : 'env';

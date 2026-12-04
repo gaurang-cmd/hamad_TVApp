@@ -167,3 +167,48 @@ html.holey,html.holey body{background:transparent}
 /* Education > Library: the same fixed-size poster cards as Prescribed, in a list that scrolls with the remote
    (older TVs cannot squeeze the cards to fit, so the list scrolls instead). Room is left for the focus ring. */
 #tv .libw .libg.vgrid{overflow:hidden;min-height:0;max-height:100%;-webkit-align-self:stretch;align-self:stretch;padding:.45em;margin:-.45em}
+/* Live TV: HD and CC are buttons on the picture (reachable with Up from the picture), with a clear focus ring */
+#tv .tvt .tvk{cursor:pointer;min-width:2.4em;text-align:center;-webkit-transition:box-shadow .12s;transition:box-shadow .12s}
+#tv .tvt .tvk.fx{box-shadow:0 0 0 .2em #fff, 0 0 0 .36em var(--blue);z-index:7}
+/* Live TV: while a channel shows, the picture fills the frame edge to edge (the page's hole has the frame's
+   rounded corners), so the frame's thin border would only draw a grey line between the picture and the focus ring */
+#tv .tvv.live{border-color:transparent}
+/* Home, left panel rows (Visiting hours, prayer, Dinner, Services): the focus ring had square corners pressed
+   against the rounded icon and the text. Rounded, with room inside the ring; the negative margin keeps the
+   rows exactly where they were. */
+#tv .pmrow{border-radius:.9em;padding:.32em .5em!important;margin:-.32em -.5em;width:calc(100% + 1em)!important;-webkit-box-sizing:border-box;box-sizing:border-box}
+#tv .pmrow.fx{box-shadow:0 0 0 .14em var(--blue), 0 0 1.6em -.4em rgba(var(--acc-rgb),.5);background:rgba(255,255,255,.55)!important}
+/* Health > My day: more space between the items, and a rounded focus border with room around the text. The list
+   scrolls (and so clips), so the border is kept inside it: the list is widened by the same amount the rows are
+   padded, and the text stays where it was. "Now" keeps its light highlight. */
+#tv .hdaycol .tl{margin:-.3em -.8em;padding:.3em .2em}
+#tv .hdaycol .tlrow{padding:.62em .6em!important;margin:0 0 .3em;border-radius:.9em;-webkit-box-sizing:border-box;box-sizing:border-box}
+#tv .hdaycol .tlrow:last-child{margin-bottom:0}
+#tv .hdaycol .tlb .td2{margin-top:.2em}
+#tv .hdaycol .tlrow.now{background:var(--blue-w)!important}
+#tv .hdaycol .tlrow.fx{box-shadow:0 0 0 .14em var(--blue), 0 0 1.4em -.4em rgba(var(--acc-rgb),.5);background:rgba(255,255,255,.72)!important}
+/* Settings > Seeing and hearing > High contrast: really higher contrast, on every skin. All text in the skin's
+   full ink colour, solid surfaces (white on light skins, near-black on dark ones) instead of see-through tints,
+   and clearly drawn outlines and dividers. Before, it tinted the cards with the accent colour and the grey help
+   text stayed grey, which read as less contrast, not more. */
+.tv[data-hc="1"]{--ink1:var(--ink0);--ink2b:rgba(var(--ink-rgb),.9);--ln:rgba(var(--ink-rgb),.55);--ln2:rgba(var(--ink-rgb),.34);--srf:rgb(var(--deep-rgb));--srf2:rgb(var(--deep-rgb))}
+.tv[data-hc="1"] .scr .cd{border:2px solid rgba(var(--ink-rgb),.5)}
+.tv[data-hc="1"] .note2,.tv[data-hc="1"] .td2,.tv[data-hc="1"] .help,.tv[data-hc="1"] .sub{color:rgba(var(--ink-rgb),.9)!important}
+.tv[data-hc="1"] .trow .sw{box-shadow:inset 0 0 0 2px rgba(var(--ink-rgb),.6)}
+#tv[data-hc="1"] .fx{box-shadow:0 0 0 .2em var(--blue)!important}
+
+/* Settings rows (switches): the same padding whether focused or not, so the text never jumps when focus arrives;
+   a rounded focus border with room inside. The negative margin keeps the text where it was. */
+/* The divider is a straight line drawn inside the row (not its border, which would curve with the corners). */
+#tv .setg .trow{padding:.55em .7em;margin:0 -.7em;width:calc(100% + 1.4em);border:0;border-radius:.9em;-webkit-box-sizing:border-box;box-sizing:border-box;
+  background:linear-gradient(var(--ln2),var(--ln2)) .7em 100%/calc(100% - 1.4em) 1px no-repeat}
+#tv .setg .trow:last-child{background:none}
+#tv .setg .trow.fx{padding-left:.7em;padding-right:.7em;border-radius:.9em;background:var(--blue-w);box-shadow:0 0 0 .14em var(--blue), 0 0 1.4em -.4em rgba(var(--acc-rgb),.5)}
+/* Settings > This TV > Reset this TV (for staff), and its confirm screen */
+#tv .rstcd .trow{background:none}
+#tv .rstcd .trow.fx{background:var(--red-w)}
+#tv .rstgo{margin-inline-start:auto;flex:none;padding:.38em .95em;border-radius:999px;font-size:.78em;font-weight:800;color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red)}
+#tv .rstcd .trow.fx .rstgo{background:var(--red);color:#fff}
+#tv .btn.danger{background:var(--red);color:#fff;box-shadow:none}
+#tv .rstlist{margin:.2em 0 .7em;padding-inline-start:1.2em;line-height:1.5}
+#tv .rstlist li{margin:.15em 0}

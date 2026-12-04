@@ -1,0 +1,27 @@
+# Site settings: holds the staff PIN, server addresses and (later) the Kuzzle token.
+# Commit .env.example instead.
+.env
+lbaih-tv/.env
+# made from adminapp/.env (holds the Kuzzle token and starting PIN)
+adminapp/js/env.js
+
+# Kuzzle record backups: real whiteboard data (patient fields, Zoom Rooms activation codes)
+kuzzle-backup/*.json
+
+# Build output: rebuild with tools/build-ipk.js or ares-package
+dist/
+release/
+*.ipk
+
+# Local tool settings
+.claude/settings.local.json
+lbaih-tv/.claude/settings.local.json
+
+# Node and editor clutter
+node_modules/
+npm-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

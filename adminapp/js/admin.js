@@ -1,4 +1,4 @@
-/* Lbaih TV — the hospital settings page (admin.html).
+/* Lbaih — the hospital settings page (adminapp/index.html).
    Reads and saves whiteboard / lbaihSettings / constantLbaih in Kuzzle over its web API. The fields, their
    wording and their checks come from js/site-settings.js, the same list the TVs use. */
 (function (W, D) {
@@ -9,9 +9,11 @@
 
   /* ---------- Kuzzle web API ---------- */
   var kz = (W.localStorage && W.localStorage.getItem('lbaih.admin.kuzzle')) || ((KC.ssl ? 'https://' : 'http://') + KC.host + ':' + KC.port);
+  // "http://host:port" -> the address the page uses (through the preview server's relay when there is one)
+  function via(u) { var m = /^(https?):\/\/([^:\/]+):(\d+)\/?$/i.exec(u); return m && CFG.kuzzleUrl ? CFG.kuzzleUrl('http', m[2], +m[3], m[1].toLowerCase() === 'https') : u; }
   function call(method, path, body, cb, base) {
     var x = new W.XMLHttpRequest();
-    x.open(method, (base || kz) + path, true); x.timeout = 10000;
+    x.open(method, via(base || kz) + path, true); x.timeout = 10000;
     x.setRequestHeader('Content-Type', 'application/json');
     if (KC.jwt) x.setRequestHeader('Authorization', 'Bearer ' + KC.jwt);
     x.onload = function () { var j = null; try { j = JSON.parse(x.responseText); } catch (e) { /* */ } cb(j && j.error ? j.error : (j ? null : { message: 'no answer' }), j && j.result, x.status); };
@@ -93,13 +95,24 @@
   function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function shown(f, v) { return f.type === 'bool' ? (v === true || v === 'true') : (v == null ? '' : String(v)); }
 
+  /* MediaCare: shown as two boxes, address and port. What is saved stays one value, "address:port" (plus any
+     unusual folder), which the TVs already understand (js/site-settings.js mediacareAddress). */
+  var MC_PORT = 8080, mc = { host: '', port: '', path: '' };
+  function splitMc(v) {
+    var m = /^(?:https?:\/\/)?([^\/:]*)(?::(\d*))?(\/.*)?$/i.exec(String(v == null ? '' : v).replace(/^\s+|\s+$/g, '')) || [];
+    var path = m[3] && !/^\/(MediaCareContent\/?)?$/i.test(m[3]) ? m[3] : '';
+    return { host: m[1] || '', port: m[2] || (m[1] ? String(MC_PORT) : ''), path: path };
+  }
+  function joinMc(o) { var h = String(o.host).replace(/^\s+|\s+$/g, ''), p = String(o.port).replace(/^\s+|\s+$/g, ''); return h ? h + (p ? ':' + p : '') + (o.path || '') : ''; }
+  function mcPortError() { var p = String(mc.port).replace(/^\s+|\s+$/g, ''); return !p ? 'Fill in the port (MediaCare normally uses 8080).' : (!/^\d+$/.test(p) || +p < 1 || +p > 65535) ? 'The port is a number from 1 to 65535.' : ''; }
+
   function open() {
     // what the page starts from: the saved value, else what the TVs use now (.env)
     var now = SS.read(CFG);
     SS.FIELDS.forEach(function (f) {
       var v = saved.hasOwnProperty(f.k) ? saved[f.k] : now[f.k];
       if (f.move && !saved.hasOwnProperty(f.k)) { var cu = current(); v = f.k === 'kuzzleHost' ? cu.host : f.k === 'kuzzlePort' ? cu.port : cu.ssl; }
-      if (f.type === 'mediacare' && !saved.hasOwnProperty(f.k)) v = String(v).replace(/\/MediaCareContent\/$/, '').replace(/^http:\/\//, '').replace(/:8080$/, '');
+      if (f.type === 'mediacare') { mc = splitMc(v); v = joinMc(mc); }
       values[f.k] = initial[f.k] = shown(f, v);
     });
     $('firstNote').classList.toggle('hide', docExists);
@@ -119,9 +132,11 @@
     if (f.type === 'bool') ctl = '<div class="line"><button type="button" class="sw" role="switch" id="' + id + '" aria-checked="' + (v ? 'true' : 'false') + '" aria-labelledby="l-' + f.k + '"></button><span class="unit" id="t-' + f.k + '">' + (v ? 'On' : 'Off') + '</span></div>';
     else if (f.type === 'select') ctl = '<select id="' + id + '">' + f.options.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
     else if (f.type === 'int' || f.type === 'number') ctl = '<div class="line"><input type="number" id="' + id + '" value="' + esc(v) + '" min="' + f.min + '" max="' + f.max + '" step="' + (f.type === 'int' ? 1 : 'any') + '">' + (f.unit ? '<span class="unit">' + esc(f.unit) + '</span>' : '') + '</div>';
-    else ctl = (f.type === 'mediacare' || f.type === 'host' ? '<div class="line">' : '') + '<input type="' + (f.type === 'pin' ? 'password' : 'text') + '" id="' + id + '" value="' + esc(v) + '"' + (f.dir ? ' dir="' + f.dir + '"' : '') +
+    else if (f.type === 'mediacare') ctl = '<input type="text" id="' + id + '" value="' + esc(mc.host) + '" placeholder="192.168.1.20" aria-label="MediaCare server address" spellcheck="false" autocomplete="off">' +
+      '<div class="line"><label class="unit" for="f-mediacarePort">Port</label><input type="number" class="mcport" id="f-mediacarePort" value="' + esc(mc.port) + '" min="1" max="65535" step="1" placeholder="' + MC_PORT + '">' +
+      '<button type="button" class="btn" id="probe">Check</button></div><span class="probe" id="probeOut"></span>';
+    else ctl = (f.type === 'host' ? '<div class="line">' : '') + '<input type="' + (f.type === 'pin' ? 'password' : 'text') + '" id="' + id + '" value="' + esc(v) + '"' + (f.dir ? ' dir="' + f.dir + '"' : '') +
       (f.type === 'pin' ? ' inputmode="numeric" maxlength="4"' : '') + (f.type === 'time' ? ' placeholder="21:00" maxlength="5"' : '') + ' spellcheck="false" autocomplete="off">' +
-      (f.type === 'mediacare' ? '<button type="button" class="btn" id="probe">Check</button></div><span class="probe" id="probeOut"></span>' : '') +
       (f.type === 'host' ? '<button type="button" class="btn" id="probeKz">Check</button></div><span class="probe" id="probeKzOut"></span>' : '');
     return '<div class="row" id="r-' + f.k + '"><div><label for="' + id + '" id="l-' + f.k + '">' + esc(f.label) + '</label><div class="help">' + esc(f.help || '') + '</div></div>' +
       '<div class="ctl">' + ctl + '<span class="err" id="e-' + f.k + '"></span></div></div>';
@@ -130,6 +145,10 @@
     SS.FIELDS.forEach(function (f) {
       var el = $('f-' + f.k);
       if (f.type === 'bool') el.onclick = function () { values[f.k] = !values[f.k]; el.setAttribute('aria-checked', values[f.k] ? 'true' : 'false'); $('t-' + f.k).textContent = values[f.k] ? 'On' : 'Off'; changed(f); };
+      else if (f.type === 'mediacare') {
+        var pe = $('f-mediacarePort');
+        el.oninput = el.onchange = pe.oninput = pe.onchange = function () { mc.host = el.value; mc.port = pe.value; values[f.k] = joinMc(mc); changed(f); };
+      }
       else el.oninput = el.onchange = function () { values[f.k] = el.value; changed(f); };
     });
     if ($('probe')) $('probe').onclick = probe;
@@ -137,6 +156,8 @@
   }
   function changed(f) {
     var r = SS.check(f, values[f.k]);
+    if (f.type === 'mediacare' && r.ok && mcPortError()) r = { ok: false, error: mcPortError() };
+    if (f.type === 'mediacare' && !String(mc.host).replace(/\s/g, '')) r = { ok: false, error: 'Fill in the server address, for example 192.168.1.20.' };
     $('r-' + f.k).classList.toggle('bad', !r.ok); $('e-' + f.k).textContent = r.ok ? '' : r.error;
     if (f.type === 'mediacare') { $('probeOut').textContent = ''; $('probeOut').className = 'probe'; }
     if (f.move && $('probeKzOut')) { $('probeKzOut').textContent = ''; $('probeKzOut').className = 'probe'; }
@@ -156,7 +177,7 @@
   // can the MediaCare address be reached from this computer?
   function probe() {
     var f = SS.FIELDS.filter(function (x) { return x.type === 'mediacare'; })[0], r = SS.check(f, values[f.k]), out = $('probeOut');
-    if (!r.ok) { changed(f); return; }
+    if (!r.ok || mcPortError()) { changed(f); return; }
     out.className = 'probe'; out.textContent = 'Checking ' + r.value + ' …';
     var done = false, t = setTimeout(function () { end(false); }, 7000);
     function end(ok) { if (done) return; done = true; clearTimeout(t); out.className = 'probe ' + (ok ? 'ok' : 'bad'); out.textContent = ok ? 'MediaCare answers at ' + r.value : 'No answer from ' + r.value + '. Check the address, or whether the server is on.'; }
@@ -179,7 +200,10 @@
 
   // save: the collection is made the first time, then the one settings document is written
   $('save').onclick = function () {
-    var b = SS.build(values), bad = Object.keys(b.errors);
+    var b = SS.build(values);
+    var mcf = SS.FIELDS.filter(function (x) { return x.type === 'mediacare'; })[0];
+    if (mcf && !b.errors[mcf.k] && mcPortError()) b.errors[mcf.k] = mcPortError();
+    var bad = Object.keys(b.errors);
     SS.FIELDS.forEach(function (f) { $('r-' + f.k).classList.toggle('bad', !!b.errors[f.k]); $('e-' + f.k).textContent = b.errors[f.k] || ''; });
     if (bad.length) { status('Some settings need fixing first (marked in red).', 'bad'); $('f-' + bad[0]).focus(); return; }
     var pinChanged = saved.setupPin ? b.doc.setupPin !== String(saved.setupPin) : b.doc.setupPin !== String(CFG.room.setupPin);
@@ -195,7 +219,7 @@
       $('firstNote').classList.add('hide');
       if (moving) { kz = newBase; try { W.localStorage.setItem('lbaih.admin.kuzzle', kz); } catch (e) { /* */ } setConn(true, 'Connected to ' + bare(kz)); }
       meta();
-      status(moving ? 'Saved on both servers. The TVs move to ' + bare(newBase) + ' within a few minutes.' : 'Saved. Every TV will use these settings within a minute.', 'ok');
+      status(moving ? 'Saved on both servers. The TVs move to ' + bare(newBase) + ' within a few minutes.' : 'Saved. The TVs are using these settings now (a TV that is switched off or offline picks them up when it is back).', 'ok');
     }
     function saveHere() { writeDoc(kz, b.doc, function (err) { if (err) { fail('Not saved: ' + (err.message || 'the hospital server did not accept it') + '. Try again.'); return; } done(); }); }
     if (!moving) { saveHere(); return; }
