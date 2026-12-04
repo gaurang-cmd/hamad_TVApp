@@ -87,6 +87,54 @@
   .gate .btn{width:100%;margin-top:14px;height:48px}
   .gate .srv{margin-top:20px;padding-top:16px;border-top:1px solid var(--line);font-size:14px;color:var(--ink2)}
   .gate .srv .line{display:flex;gap:8px;margin-top:8px}
+  /* tabs */
+  .tabs{background:#fff;border-bottom:1px solid var(--line)}
+  .tabs .in{max-width:1080px;margin:0 auto;padding:0 32px;display:flex;gap:6px}
+  .tab{border:0;background:none;padding:15px 16px 13px;font-weight:700;font-size:15px;color:var(--ink2);cursor:pointer;border-bottom:3px solid transparent}
+  .tab:hover{color:var(--ink)} .tab.on{color:var(--teal);border-bottom-color:var(--leaf)}
+
+  /* Assign media */
+  .mwrap{max-width:1080px;margin:0 auto;padding:26px 32px 140px}
+  .mhead h2{margin:0 0 4px;font-size:21px;font-weight:800} .mhead p{margin:0 0 20px;color:var(--ink2);font-size:15px;max-width:52em}
+  .mcols{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+  .mcol{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:10px;min-width:0;margin:0}
+  .mcol h3,.mview h3{margin:0;font-size:17px;font-weight:800;display:flex;align-items:center;gap:10px}
+  .num{width:26px;height:26px;border-radius:50%;background:var(--teal);color:#fff;font-size:14px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+  .crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:14px}
+  .crumbs button{border:0;background:#eef4f2;border-radius:8px;padding:4px 9px;font-weight:700;color:var(--teal);cursor:pointer}
+  .crumbs button:last-child{background:var(--teal);color:#fff} .crumbs span{color:var(--ink3)}
+  .mlist{border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:440px;min-height:120px}
+  .mrow{display:flex;align-items:center;gap:10px;padding:10px 12px;border:0;border-bottom:1px solid #e8efed;background:#fff;width:100%;text-align:left;cursor:pointer;font-size:15px}
+  .mrow:last-child{border-bottom:0} .mrow:hover{background:#f5f9f8} .mrow.on{background:var(--okbg)} .mrow.viewing{box-shadow:inset 4px 0 0 var(--leaf)}
+  .mrow input[type=checkbox],.chk input{width:19px;height:19px;accent-color:var(--leafd);flex:none;margin:0}
+  .mrow .ico{flex:none;width:22px;text-align:center}
+  .mrow .nm{flex:1;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis}
+  .mrow .nm small{display:block;font-weight:500;color:var(--ink3);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mrow .go{border:0;background:none;color:var(--teal);font-weight:700;font-size:13.5px;white-space:nowrap;cursor:pointer;padding:4px 6px;border-radius:7px}
+  .mrow .go:hover{background:#e6eeec}
+  .mrow.dir .nm{font-weight:700}
+  .rpick{display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer}
+  .chip{font-size:12px;font-weight:800;padding:3px 9px;border-radius:99px;background:#eef2f1;color:var(--ink3);flex:none}
+  .chip.in{background:#e4efed;color:var(--teal)}
+  .mgrp{position:sticky;top:0;background:#f4f8f7;padding:6px 12px;font-size:12.5px;font-weight:800;letter-spacing:.04em;color:var(--ink2);border-bottom:1px solid #e8efed;z-index:1}
+  .mnote{padding:18px;color:var(--ink2);font-size:15px} .mnote.bad{color:var(--red);font-weight:700}
+  .mrow.room .radio{width:18px;height:18px;border-radius:50%;border:2px solid #9fb3b0;flex:none;position:relative}
+  .mrow.room.on .radio{border-color:var(--leafd)} .mrow.room.on .radio::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--leafd)}
+  .mrow .cnt{min-width:26px;height:22px;padding:0 7px;border-radius:99px;background:#eef2f1;color:var(--ink2);font-size:12.5px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex:none}
+  .mrow.room.on .cnt{background:var(--teal);color:#fff}
+  .msub{font-size:13px;font-weight:800;letter-spacing:.03em;color:var(--ink2);margin-top:4px} .msub span{color:var(--ink3);font-weight:700}
+  .mlist.short{max-height:230px;min-height:0}
+  .mrow.busy{opacity:.7} .mrow .sv{font-size:12.5px;font-weight:700;color:var(--teal);flex:none}
+  .mcols{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+  .mfoot{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:var(--ink2);font-weight:600}
+  .lnk{border:0;background:none;color:var(--teal);font-weight:700;cursor:pointer;padding:2px 4px}
+  .mview{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:12px}
+  .vhead{display:flex;align-items:center;justify-content:space-between} .vhead small{font-weight:600;color:var(--ink3);font-size:13px}
+  .btn.small{height:34px;padding:0 13px;font-size:14px}
+  .chk{display:flex;align-items:center;gap:9px;font-weight:700;font-size:15px;cursor:pointer} .chk span{font-weight:500;color:var(--ink2)}
+  #mBar .chk{white-space:nowrap} #mBar .st{flex:1;min-width:0;text-align:right}
+  @media (max-width:1000px){ #mBar .chk span{display:none} }
+  @media (max-width:820px){ .mcols{grid-template-columns:1fr} .mwrap{padding:20px 18px 170px} .tabs .in{padding:0 18px} }
   .hide{display:none!important}
 
   @media (max-width:820px){
@@ -117,6 +165,15 @@
   </div>
 </form></div>
 
+<!-- tabs -->
+<div class="tabs hide" id="tabs" role="tablist"><div class="in">
+  <button class="tab on" type="button" role="tab" aria-selected="true" data-tab="settings">Hospital settings</button>
+  <button class="tab" type="button" role="tab" aria-selected="false" data-tab="media">Assign media</button>
+</div></div>
+
+<!-- assign media to rooms (js/media.js) -->
+<div class="mwrap hide" id="media"></div>
+
 <!-- the settings -->
 <div class="wrap hide" id="app">
   <nav id="nav"></nav>
@@ -136,5 +193,6 @@
 <script src="config.js"></script>
 <script src="js/site-settings.js"></script>
 <script src="js/admin.js"></script>
+<script src="js/media.js"></script>
 </body>
 </html>

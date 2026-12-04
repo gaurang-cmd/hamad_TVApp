@@ -1,6 +1,6 @@
 /* Build dist/: the hospital settings page, ready to copy onto any hospital web server (a plain folder of files).
    Run: npm run build  ->  adminapp/dist/
-     index.html, js/admin.js, img/   the page (this folder)
+     index.html, js/admin.js, js/media.js, img/   the page (this folder)
      js/env.js                       made from this folder's own .env (Kuzzle server, starting PIN)
      config.js, js/site-settings.js  from the TV app (../lbaih-tv), so the page and the TVs always share the
                                      same list of settings
@@ -22,6 +22,7 @@ function put(from, rel) {
 }
 put(path.join(ROOT, 'index.html'), 'index.html');
 put(path.join(ROOT, 'js', 'admin.js'), path.join('js', 'admin.js'));
+put(path.join(ROOT, 'js', 'media.js'), path.join('js', 'media.js'));
 put(path.join(ROOT, 'img'), 'img');
 put(path.join(TV, 'config.js'), 'config.js');
 put(path.join(TV, 'js', 'site-settings.js'), path.join('js', 'site-settings.js'));

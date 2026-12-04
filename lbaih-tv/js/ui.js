@@ -432,7 +432,10 @@
     var o = typeof r === 'string' ? { url: r } : (r || {}), url = absMedia(o.url || o.mediaUrl || o.source || o.path || o.src || '');
     if (!url) return null;
     var key = 'rx' + hashStr(url), name = o.title || o.name || decodeURIComponent(url.split('/').pop().split('?')[0]).replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_]+/g, ' ');
-    if (!RX[key]) RX[key] = { id: key, cat: '', en: name, ar: name, fr: name, min: null, url: url, img: absMedia(o.image || o.thumbnail || '') || null, credit: null, langs: [] };
+    // no picture given (e.g. media assigned on the hospital settings page): MediaCare's own thumbnail for that file
+    var img = absMedia(o.image || o.thumbnail || '') || (W.MediaCare && W.MediaCare.thumbFor(decodeURIComponent(url.split('/').pop().split('?')[0]))) || null;
+    if (!RX[key]) RX[key] = { id: key, cat: '', en: name, ar: name, fr: name, min: null, url: url, img: img, credit: null, langs: [] };
+    else if (!RX[key].img && img) RX[key].img = img;
     return RX[key];
   }
   function tbd(k) { if (k !== 'education') return ''; var n = 0; eduList().forEach(function (x) { if (!(S.edu[x.id] >= 100)) n++; }); return n ? '<span class="tbd ltr">' + n + '</span>' : ''; }

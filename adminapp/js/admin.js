@@ -66,7 +66,22 @@
     ev.preventDefault();
     if (!saved) { $('pinErr').textContent = 'Connect to the hospital server first.'; return; }
     if ($('pin').value !== currentPin()) { $('pinErr').textContent = 'That PIN is not right.'; $('pin').value = ''; $('pin').focus(); return; }
-    $('gate').classList.add('hide'); open();
+    $('gate').classList.add('hide'); open(); $('tabs').classList.remove('hide');
+  };
+  /* ---------- tabs: Hospital settings / Assign media (js/media.js) ---------- */
+  function tab(name) {
+    [].forEach.call(D.querySelectorAll('#tabs .tab'), function (b) { var on = b.getAttribute('data-tab') === name; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    $('app').classList.toggle('hide', name !== 'settings'); $('bar').classList.toggle('hide', name !== 'settings');
+    $('media').classList.toggle('hide', name !== 'media');
+    if (W.LbaihMedia) { if (name === 'media') W.LbaihMedia.show(); else W.LbaihMedia.hide(); }
+  }
+  [].forEach.call(D.querySelectorAll('#tabs .tab'), function (b) { b.onclick = function () { tab(b.getAttribute('data-tab')); }; });
+  // what the Assign media tab needs from this page
+  W.LbaihAdmin = {
+    call: function (method, path, body, cb) { call(method, path, body, cb); },
+    index: KC.index, devices: KC.collections.devices,
+    // the MediaCare address as saved in the hospital settings (or the starting value), e.g. http://192.168.1.20:8080/MediaCareContent/
+    mediacareUrl: function () { var f = SS.FIELDS.filter(function (x) { return x.type === 'mediacare'; })[0], r = f ? SS.check(f, initial[f.k]) : null; return r && r.ok ? r.value : (CFG.mediacare && CFG.mediacare.url) || ''; }
   };
   $('kzGo').onclick = function () {
     var a = $('kzAddr').value.replace(/^\s+|\s+$/g, ''); if (!a) return;
